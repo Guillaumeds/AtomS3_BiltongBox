@@ -17,9 +17,9 @@ in a WAGO lever connector (written **W#** below).
 | 2 | A130 Atomic Port ABC base | 1 | ✅ Keep | Biltong Box: turns the AtomS3 header into 3 Grove ports |
 | 3 | A034-C Grove cable 50 cm | 2 | ✅ Keep | Cut in half → 4 pigtails (3 needed + 1 spare) |
 | 4 | BAT85S-TAP diode | 4 | ✅ Keep | 2 needed (fan PWM) + 2 spare. Vishay has issued an end-of-life notice, but it's in stock |
-| 5 | WAGO 221-412 (2-way) | 10 | ❌ **Remove** | Not shipped to EU consumers. Only 6 WAGOs are needed (all 221-415); other low-voltage joints are twist + tape |
-| 6 | WAGO 221-413 (3-way) | 2 | ❌ **Remove** | Same reason |
-| 7 | WAGO 221-415 (5-way) | 6 | ✅ **Set to 6** | W1 (12V+), W2 (0 V), W6/W7 and W9/W10 (diode legs). All slots of one WAGO are joined, so one WAGO per joint |
+| 5 | WAGO 221-412 (2-way) | 10 | ❌ **Remove** | Bought on Amazon (pack: 20× 2-way, 15× 3-way, 5× 5-way) |
+| 6 | WAGO 221-413 (3-way) | 2 | ❌ **Remove** | Bought on Amazon |
+| 7 | WAGO 221-415 (5-way) | 3 | ❌ **Remove** | Bought on Amazon |
 | 8 | DFR0884 12 V→5 V USB buck | 1 | ✅ Keep | Powers the Biltong AtomS3 from the fan supply (W1/W2) → USB-A→USB-C cable. ⚠ Fan supply must then be ≥ 2.5 A (B1) |
 | 9 | Adafruit 4210 QT cable 100 mm | 3 | ➖ Optional | You already own 5× SparkFun PRT-17257 (500 mm), which is enough |
 | 10 | Adafruit 5385 QT cable 400 mm | 2 | ➖ Optional | Same reason |
@@ -178,7 +178,7 @@ Heater PSU 0V   ─────────────────────�
 | B20 | Relay 1 → heater PSU mains L | Screw plugs | ✅ ~0.6 A AC continuous. ⚠ PSU inrush can exceed the relay's 16 A peak: check the datasheet, add an NTC limiter if needed (§1.5) |
 | B21 | 12 V heater line: fuse 15 A → thermal cut-off ≥ 15 A → pads | WAGO / screw | ✅ Cut-off is the hardware backstop if a relay welds or the firmware hangs. Heater on/off is confirmed by the SHT41 temperatures rising |
 
-**Joints (Biltong low voltage):** 6× WAGO 221-415: W1, W2 (power, carry ~1.7 A) and W6/W7, W9/W10 (solid diode legs don't twist reliably). **Twist + insulation tape:** T3 (G38 + 4528 mux-side red), T8 and T11 (tach). Unused wires (Port A/B/C red, 4528 short red stub, Port A black, Port C black, Port C white): cut short and tape each end separately. Twisted joints in a warm, humid box: twist tightly, tape well, and check them if a sensor or tach reading becomes erratic.
+**WAGOs (Biltong, from the Amazon pack):** 5-way: W1 (12V+), W2 (0 V), W5 (4 parked 5 V reds). 2-way: W3 (G38 + 4528 mux-side red), W6/W7 and W9/W10 (diode legs), W8 and W11 (tach), plus one end cap each on Port A black, Port C black and Port C white. 3-way: spare, for any mains join. Uses 3 of 5 five-way and 10 of 20 two-way.
 **Heater joins are extra** (fuse holder, thermal cut-off, pad wires): use 221-412/413 bought locally, rated 32 A.
 
 **Thin wires in WAGOs:** Grove, Qwiic and diode legs are at or below the 0.14–0.2 mm² minimum.
