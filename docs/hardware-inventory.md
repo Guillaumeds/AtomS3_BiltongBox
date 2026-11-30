@@ -35,6 +35,8 @@ Legend for the **Source** notes:
 
 ## 3. Proposed in design discussion, **not yet bought**
 
+> Superseded by the cart review in [`wiring-guide.md`](wiring-guide.md) §0, which also covers the EV logger parts.
+
 | Item | Why it's needed | Status |
 |---|---|---|
 | M5Stack **A130 Atomic Port ABC Base** | Turns the AtomS3 header into 3 Grove ports (no Dupont on header) | Not bought |

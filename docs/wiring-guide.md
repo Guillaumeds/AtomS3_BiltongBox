@@ -1,0 +1,277 @@
+# Wiring Guide — Biltong Box & EV Car Logger
+
+Every connection for both builds, worked out from the datasheets and schematics
+(see `hardware-inventory.md` for part specs).
+Rule for both builds: **no soldering.** Everything either plugs in, or two wires are joined
+in a WAGO lever connector (written **W#** below).
+
+---
+
+## 0. Shopping-cart review (Mouser cart of 30 Nov 2026)
+
+| # | Item | Qty in cart | Verdict | Why |
+|---|---|---|---|---|
+| 1 | A103 Atomic CANBus base | 1 | ❌ **Remove** | PowerHub already has a CAN port, and the ESP32-S3 has only **one** CAN controller |
+| 2 | A130 Atomic Port ABC base | 1 | ✅ Keep | Biltong Box: turns the AtomS3 header into 3 Grove ports |
+| 3 | A034-C Grove cable 50 cm | 2 | ✅ Keep | Cut in half → 4 pigtails (3 needed + 1 spare) |
+| 4 | BAT85S-TAP diode | 4 | ✅ Keep | 2 needed (fan PWM) + 2 spare. Vishay has issued an end-of-life notice, but it's in stock |
+| 5 | WAGO 221-412 (2-way) | 10 | ✅ Keep | 7 needed + 3 spare. ⚠ Mouser marks it "business customers only, not shipped to EU/UK consumers" |
+| 6 | WAGO 221-413 (3-way) | 2 | ✅ Keep | 2 needed. Same ⚠ shipping note. Buy extra for mains joins |
+| 7 | WAGO 221-415 (5-way) | 2 | ⚠ **Make it 3** | 3 needed (12V+, GND, 5V park) |
+| 8 | DFR0884 12 V→5 V USB buck | 1 | ✅ Keep | Flying red/black input leads go into WAGOs. Output is USB-A, so you **need a USB-A→USB-C cable** |
+| 9 | Adafruit 4210 QT cable 100 mm | 3 | ➖ Optional | You already own 5× SparkFun PRT-17257 (500 mm), which is enough |
+| 10 | Adafruit 5385 QT cable 400 mm | 2 | ➖ Optional | Same reason |
+| 11 | U085 Unit CAN | 1 | ❌ **Remove** | Same reason as #1 |
+| 12 | K148 PowerHub Kit (with battery) | 1 | ✅ Keep | EV logger controller |
+
+Removing #1, #9, #10 and #11 saves about **€22.46**.
+
+**Missing — add these**
+
+| For | Item | Where | Why |
+|---|---|---|---|
+| Biltong | **12 V ≥ 3 A power supply**, 5.5×2.1 mm centre-positive (e.g. Mean Well GST36B12-P1J + an IEC C13 "kettle" lead; check the exact part on Mouser) | Mouser | Powers the fans and, through the DFR0884, the AtomS3. Nothing in the cart supplies 12 V |
+| Biltong | 2× **4-pin PWM fan splitter, 1→2** | Amazon / PC shop | Pairs the fans per channel. Mouser doesn't stock them |
+| Biltong | **USB-A → USB-C cable** | Any | DFR0884 output → AtomS3 |
+| Biltong | **Thermal cut-off** (e.g. 70 °C bimetal) in series with the heater | Electrical supplier | Hardware safety. If the firmware hangs, the relay stays latched ON |
+| EV | **M5Stack A146-B PwrCAN cable** (2 × 50 cm, XT30(2+2) female) | Mouser 170-A146-B | Mates with the PowerHub CAN connector. Red = V, Black = GND, White = CAN-L, Green = CAN-H |
+| EV | **SparkFun CAB-10087 OBD-II → DB9 cable** | Mouser (SparkFun) | Plugs into the car |
+| EV | **DB9 male → screw-terminal adapter** | Amazon | Makes the DB9 end screw-terminal, so nothing to solder or cap |
+| EV | **Car 12 V socket plug → 5.5×2.1 mm DC lead** (fused) | Amazon / car shop | Powers the PowerHub from the switched 12 V socket |
+
+---
+
+## 1. Biltong Box
+
+### 1.1 What goes where (overview)
+
+```
+                         ┌──────────────────────────────┐
+   MAINS 230 V ─────────►│ 12 V 3 A power supply         │
+                         └──────────┬───────────────────┘
+                              12V+  │  0V
+                                    ▼
+                  W1 (12V+)   and   W2 (GND)   ◄── WAGO 221-415 each
+                     │                │
+       ┌─────────────┼────────────────┼─────────────────────────┐
+       │             │                │                         │
+       ▼             ▼                ▼                         ▼
+  DFR0884       Fan splitter 1   Fan splitter 2           Port B black (GND)
+  12V→5V USB    → Fan 1 + Fan 2  → Fan 3 + Fan 4
+       │
+   USB-A → USB-C cable
+       ▼
+ ┌───────────────────────────── AtomS3-Lite ──────────────────────────────┐
+ │  own Grove port (G2=SDA, G1=SCL)                         USB-C (power)  │
+ └───────┬───────────────────────────────────────────────────────────────┘
+         │  (AtomS3 sits on top of the A130 base)
+ ┌───────┴──────────────── A130 Port ABC Base ──────────────────────────────┐
+ │  Port A: G38 yellow / G39 white   Port B: G7 / G8   Port C: G5 / G6        │
+ └──────────────────────────────────────────────────────────────────────────┘
+```
+
+### 1.2 Sensors and relays (all plug-in, one cut wire)
+
+```
+AtomS3 Grove ──(hub's cable)──► Grove HUB U006
+                                  ├──(relay's cable)──► 4Relay Unit (I2C 0x26) ──► mains loads (§1.5)
+                                  ├──► Adafruit 4528 Grove→QT cable ──► PCA9548 mux (0x70)
+                                  │        └─ its RED wire is CUT (see §1.4)
+                                  └──► (spare)
+
+PCA9548 mux  (set the "Vlogic" switch to 3V)
+  port 0 ──PRT-17257 500 mm──► SHT41 #1
+  port 1 ──PRT-17257 500 mm──► SHT41 #2
+  port 2 ──PRT-17257 500 mm──► SHT41 #3
+  port 3 ──PRT-17257──► Qwiic Adapter ──PRT-17257──► SHT41 #4 (far, ~1 m)
+  ports 4–7: empty
+
+Each SHT41 uses ONE of its two connectors. Never chain one SHT41 into another.
+```
+
+### 1.3 Fans (Port B, Port C and Port A white)
+
+Cut both fan splitters' **input** plug off. Before cutting, label the 4 wires by pin position:
+pin 1 = GND, pin 2 = +12 V, pin 3 = tach, pin 4 = PWM (next to the plastic key). Colours vary by brand.
+
+```
+Port B yellow G7 ── W6 ──|◄── W7 ── Splitter 1 PWM (pin 4)
+                          ↑ BAT85 diode: striped end ( | ) toward the ESP32 side
+Port B white  G8 ── W8 ── Splitter 1 TACH (pin 3)
+Port B black GND ── W2 (GND, 5-way)
+Port B red    5V ── W5 (5V park, never used)
+
+Port C yellow G5 ── W9 ──|◄── W10 ── Splitter 2 PWM (pin 4)
+Port A white G39 ── W11 ───────────── Splitter 2 TACH (pin 3)
+
+Splitter 1 & 2  +12 V (pin 2) ── W1 (12V+)
+Splitter 1 & 2  GND   (pin 1) ── W2 (GND)
+```
+
+### 1.4 3.3 V feed for the sensors + AC current sensor (Port A yellow, Port C white)
+
+The AtomS3's 3V3 pin is covered by the base. GPIO **G38 is driven HIGH** and used as a
+3.3 V supply. The whole sensor branch draws < 10 mA.
+
+```
+Adafruit 4528 cable: cut ONLY the red wire, about 3 cm from the Grove end.
+   long red end (goes to mux)  ──┐
+   short red end (Grove 5 V)   ──┼─► W5 (5V park)   ← never connect it to anything else
+                                 │
+Port A yellow G38 ───────────────┴─► W3 (3.3 V node, 3-way) ◄── SEN0211 board VCC (+)
+
+Port C white G6 (analog in) ─────► W12 ◄── SEN0211 board signal (A)
+Port C black GND ──┐
+Port A black GND ──┼─► W4 (sensor GND, 3-way)
+SEN0211 GND (−) ───┘
+Port A red 5V, Port C red 5V ──► W5 (5V park)
+```
+
+SEN0211: plug the clamp probe's 3.5 mm jack into the board. Cut the far end of the board's Gravity cable
+and check each wire against the board's +, −, A marks.
+
+### 1.5 Mains side (230 V — get this checked by a competent person)
+
+```
+Mains L ──► thermal cut-off ──► Relay 1 terminal (COM) ── Relay 1 (NO) ──► Heater L
+                                       ▲
+                        SEN0211 clamp around this ONE live wire
+Mains N ─────────────────────────────────────────────────────────────────► Heater N
+Mains PE (earth) ────────────────────────────────────────────────────────► Heater PE / metal box
+
+Relay 2 (and 3, 4): same pattern for the lamp or other loads.
+```
+
+The relay terminals are the included HT3.96-4P screw plugs. Each channel is one normally-open contact with
+2 pins per side. **Find the pairs with a continuity tester before wiring mains.**
+Mains joins: WAGO 221-413/415 (rated 450 V / 32 A).
+
+### 1.6 Every connection checked
+
+| # | From → To | Method | Engineering check |
+|---|---|---|---|
+| B1 | Mains → 12 V PSU | Plug | ✅ Sealed, approved adapter |
+| B2 | PSU 12V+/0V → W1/W2 | Cut DC plug, WAGO 221-415 | ✅ 3 A ≫ load. Budget: fans 4×≤0.3 A + DFR0884 ≈0.5 A ≈ 1.7 A |
+| B3 | W1/W2 → DFR0884 red/black | WAGO | ✅ Input 12 V is inside its 12–24 V range; it has reverse-polarity protection |
+| B4 | DFR0884 USB-A → AtomS3 USB-C | USB-A→C cable | ✅ 5 V. The AtomS3's own 1 A fuse limits the 5 V side. Peak ≈ 0.75 A (Wi-Fi + 4 relay coils) |
+| B5 | AtomS3 on A130 | Plug | ✅ A130 lists AtomS3-Lite as supported. Port A = G38/G39, B = G7/G8, C = G5/G6. Check the Atom's own Grove port is still reachable once seated |
+| B6 | AtomS3 Grove → HUB | HUB's Grove cable | ✅ I2C SDA=G2, SCL=G1. HUB is passive |
+| B7 | HUB → 4Relay | Relay's Grove cable | ✅ 0x26. STM32 I2C pins are 5 V tolerant. Relay coils on 5 V |
+| B8 | HUB → 4528 → mux | Plug (red cut, §1.4) | ✅ With the red wire on G38 (3.3 V), the mux's 10 kΩ pull-ups go to 3.3 V, not 5 V. **This was the critical fix.** The mux pull-ups are then the only bus pull-ups, so the relay needs G38 HIGH too |
+| B9 | Mux Vlogic switch → "3V" | Switch | ✅ Downstream ports at ~3.2 V |
+| B10 | Mux ports 0–3 → SHT41 #1–#4 | QT cables | ✅ One 0x44 per port, no conflicts. SHT41 pull-ups go to ~3.2 V |
+| B11 | Far SHT41 via Qwiic Adapter | 2× 500 mm | ✅ ~1 m with 10 kΩ pull-ups. OK at 100 kHz; drop to 50 kHz if reads fail |
+| B12 | G38 → W3 → mux V+ and SEN0211 | WAGO 221-413 | ✅ Load < 10 mA, within GPIO limits. Use the strongest drive setting. About 100 µF of board capacitors charge in a few ms at switch-on (brief, self-limited). Turn G38 on at boot **before** starting I2C |
+| B13 | Grove-side red stub, Port A/B/C red → W5 | WAGO 221-415 | ✅ All the same 5 V net, parked so nothing bare touches anything. **Never join W5 to W1 (12 V)** |
+| B14 | G7 / G5 → BAT85 → splitter PWM | 2× 221-412 per channel | ✅ ESP32 LOW → diode pulls fan PWM to ~0.3 V (fan reads LOW). ESP32 HIGH → diode blocks, fan's own pull-up (≤ 5.25 V) makes HIGH. No voltage above 3.3 V reaches the ESP32. Diode rated 30 V, leakage 2 µA, ~10 pF (fine at 25 kHz). If the controller is off, fans run at 100 % — fails safe |
+| B15 | G8 / G39 → splitter TACH | 221-412 | ✅ Fan tach is open-collector; ESP32 internal pull-up to 3.3 V. Splitters pass the tach of one fan only — which is what you want. **Check first** (§1.7 step 3) |
+| B16 | Port B black → W2 | WAGO | ✅ Return path for the PWM/tach signals. Grounds are already common through the DFR0884 (non-isolated) |
+| B17 | Splitter +12 V / GND → W1 / W2 | WAGO | ✅ Fans powered directly from the PSU, not through any electronics |
+| B18 | G6 → SEN0211 signal | 221-412 | ✅ G6 is ADC1 (works with Wi-Fi on). Board powered at 3.3 V, so its output can't exceed 3.3 V |
+| B19 | Port A/C black + SEN0211 GND → W4 | 221-413 | ✅ |
+| B20 | Relay contacts → mains loads | Screw plugs | ✅ 10 A / 250 V AC. Fuse each load. Thermal cut-off in series with the heater. Plastic enclosure, mains kept away from low voltage |
+| B21 | SEN0211 clamp → one live conductor | Clip-on | ✅ Single conductor only (clamping a whole cable reads ~0). Range 0–20 A |
+
+**WAGO count (Biltong):** 3× 221-415 (W1, W2, W5), 2× 221-413 (W3, W4), 7× 221-412 (W6–W12), plus mains joins.
+
+**Thin wires in WAGOs:** Grove, Qwiic and diode legs are at or below the 0.14–0.2 mm² minimum.
+Strip **22 mm**, fold the bare end back on itself so it's doubled to 11 mm, insert fully, then tug-test.
+Diode legs: bend the last 11 mm back onto itself the same way.
+
+### 1.7 Bring-up order (do it in this order)
+
+1. **Relay contacts:** with nothing powered, use a continuity tester to find the COM/NO pin pairs on each HT3.96 terminal.
+2. **12 V only:** PSU → W1/W2 → splitters with fans. Fans should spin at full speed (PWM floating = 100 %).
+3. **Fan signal check, before connecting to the Atom:** with fans running, measure each splitter's
+   - PWM wire to GND: expect **3.3–5.25 V**.
+   - TACH wire to GND: expect it to float near 0 V. If it sits at **5 V or 12 V**, that fan has its own pull-up. **Don't connect it to the ESP32**; tell me.
+4. **AtomS3 alone on USB:** flash the firmware. Measure G38 (Port A yellow) = **~3.2 V**.
+5. **I2C scan:** expect 0x26 and 0x70. With mux port n opened, expect 0x44 on each of ports 0–3.
+6. **Fans to the Atom:** connect W6–W11. PWM 30 %/60 %/100 % should change speed, and tach should read sensible RPM (2 pulses per revolution).
+7. **SEN0211:** no load → ~0.2 V on G6. Then the heater through the relay, with the clamp on its live wire.
+8. **Mains loads last**, in an enclosure, checked by a competent person.
+
+### 1.8 Firmware pin map (Biltong)
+
+| Function | Pin / address | Setting |
+|---|---|---|
+| I2C | SDA G2, SCL G1 | 100 kHz, internal pull-ups on |
+| Sensor-branch 3.3 V | G38 | Output HIGH, strongest drive. Set **before** I2C init, wait 50 ms |
+| Fan PWM ch 1 (fans 1+2) | G7 | 25 kHz. Not inverted (duty = speed) |
+| Fan PWM ch 2 (fans 3+4) | G5 | 25 kHz |
+| Fan tach ch 1 / ch 2 | G8 / G39 | Pulse counter, internal pull-up, 2 pulses/rev |
+| AC current | G6 (ADC1 ch 5) | 11 dB attenuation; sample ≥ 20 ms per reading |
+| Relays | I2C 0x26 | Reg 0x11: bit 3 = relay 1 … bit 0 = relay 4 |
+| Mux | I2C 0x70 | Write `1<<n` to select port n (0–3) |
+| SHT41 | I2C 0x44 behind mux | 0xFD high-precision read |
+
+---
+
+## 2. EV Car Logger (PowerHub)
+
+### 2.1 Diagram
+
+```
+ Car 12 V accessory socket ──► 12V-plug → 5.5×2.1 mm lead (fused) ──► PowerHub "DC 9–20 V" jack
+
+ Car OBD-II port ──► SparkFun CAB-10087 (OBD-II → DB9) ──► DB9-male screw-terminal adapter
+                                                              │
+         DB9 pin 3 (CAN-H, OBD 6)  ── screw ── A146-B GREEN ──┤
+         DB9 pin 5 (CAN-L, OBD 14) ── screw ── A146-B WHITE ──┤──► XT30(2+2) plug ──► PowerHub "PWR CAN"
+         DB9 pin 1 (signal GND, OBD 5) ─ screw ─ A146-B BLACK ┤
+         DB9 pin 9 (+12 V battery, OBD 16) ── LEAVE EMPTY     │
+                                 A146-B RED (power) ── capped in a WAGO, NOT connected
+
+ PowerHub "120 Ω" switch next to the CAN port ──► OFF
+
+ U190 GPS unit ──(its Grove cable)──► PowerHub PORT.UART (blue Grove port)
+ GPS SMA antenna (1 m lead) ──► U190; antenna on the dash, under the windscreen
+```
+
+If both ends of the A146-B are XT30 plugs, cut it in half: one half for this build, one spare.
+
+### 2.2 Every connection checked
+
+| # | From → To | Method | Engineering check |
+|---|---|---|---|
+| E1 | Car 12 V socket → PowerHub DC jack | Plug lead | ✅ Jack takes 9–20 V, centre-positive. Behind it: reverse-polarity diode, 1.5 A resettable fuse, and a buck converter rated to 55 V. The socket is usually only live with the car on, so it doesn't drain the 12 V battery; the internal battery covers the gaps |
+| E2 | OBD-II → CAB-10087 → DB9 adapter | Plug + screw terminals | ✅ Cable maps OBD 6→DB9 3 (CAN-H), 14→5 (CAN-L), 5→1 (signal GND), 4→2 (chassis GND), 16→9 (+12 V). Pin 9 stays empty, so the car's always-on 12 V isn't connected |
+| E3 | DB9 terminals → A146-B wires | Screw terminals | ✅ Green = H, White = L, Black = GND per M5Stack pin map. Twist green/white together. Signal wires are 26 AWG; fold them back before screwing them down |
+| E4 | A146-B red | WAGO cap | ✅ The PowerHub can **output** ~12 V on this pin. It must not touch the car's 12 V |
+| E5 | A146-B → PowerHub PWR CAN (XT30) | Plug | ✅ Transceiver SIT1044 (3.3 V logic), with 20 mA fuses and a TVS on CAN-H/L. Not isolated; its ground is shared with the car through E1 and E3, which is correct for CAN |
+| E6 | 120 Ω switch OFF | Switch | ✅ The car's bus is already terminated at both ends. A third 120 Ω would load it to ~40 Ω and could upset the car's own CAN traffic |
+| E7 | U190 → PowerHub Port C | Grove cable | ✅ U190 is designed for a Port C (UART) socket. 5 V, 41 mA; Port C can supply 300–600 mA. **Port C power is switched; enable it in firmware.** If no NMEA arrives, swap RX/TX in firmware |
+| E8 | Antenna → U190 SMA | Screw | ✅ Active antenna, needs a sky view |
+
+### 2.3 EV firmware pin map
+
+| Function | Pin | Setting |
+|---|---|---|
+| CAN (TWAI) | TX G39, RX G40 | **Listen-only** to start. Bit rate is car-specific (OBD-II usually 500 kbit/s). Many EVs only answer OBD/UDS requests through a gateway, so you'll have to send requests: start read-only and test carefully |
+| GPS UART | Port C: G1 / G2 | 115200 8N1, NMEA. Enable Port C power first |
+| Free | Port A (red Grove): G15 / G16 | Spare |
+
+### 2.4 EV warnings
+
+- **Temperature:** the PowerHub (and the AtomS3) are rated **0–40 °C**. A parked car in sun goes well past that, and the kit includes a **Li-ion NP-F550 battery**. Mount it out of direct sun. Take it out of the car in hot weather, or remove the battery.
+- The OBD-II port is the car's diagnostic bus. Plug in with the car off, and start in listen-only mode.
+
+---
+
+## 3. Parts not yet assigned to a build
+
+| Part | Status | How it would wire |
+|---|---|---|
+| **SEN0311 ultrasonic** (UART 9600, 3.3–5 V) | Which project? The Biltong AtomS3 has **no free pins** left | **Option A (recommended):** the spare AtomS3-Lite #3. Grove pigtail: yellow G2 ← sensor TX, black ↔ GND, red capped. Sensor VCC from the Atom's **3V3** header pin through an Adafruit 1956 jumper with one end cut (WAGO join), so it runs at 3.3 V and its TX can't exceed 3.3 V. Sensor RX left unconnected (= processed output). **Option B:** PowerHub Port A at 5 V; needs a 10 k/20 k resistor divider on its TX line (resistor legs in WAGOs) |
+| AtomS3-Lite #2 and #3 | Spare | — |
+
+---
+
+## 4. Summary of checks that could not be closed on paper
+
+1. Fan PWM pull-up voltage and tach type: measure (§1.7 step 3).
+2. Relay COM/NO pin pairs: continuity test (§1.7 step 1).
+3. Whether the AtomS3's own Grove port is reachable while seated on the A130.
+4. GPS RX/TX orientation: swap in firmware if there's no data.
+5. Whether the A146-B has XT30 on both ends: cut in half if so.
+6. Your car's CAN bit rate and whether its OBD port is behind a gateway.
