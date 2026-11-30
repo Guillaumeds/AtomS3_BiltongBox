@@ -22,9 +22,9 @@ in a WAGO lever connector (written **W#** below).
 | 9 | Adafruit 4210 QT cable 100 mm | 3 | ➖ Optional | You already own 5× SparkFun PRT-17257 (500 mm), which is enough |
 | 10 | Adafruit 5385 QT cable 400 mm | 2 | ➖ Optional | Same reason |
 | 11 | U085 Unit CAN | 1 | ❌ **Remove** | Same reason as #1 |
-| 12 | K148 PowerHub Kit (with battery) | 1 | ✅ Keep | EV logger controller |
+| 12 | K148 PowerHub Kit (with battery) | 1 | ❌ **Remove** | A spare AtomS3-Lite + the vLinker over Bluetooth does the same job (§2.00). No Li-ion battery in a hot car |
 
-Removing #1, #9, #10 and #11 saves about **€22.46**.
+Removing #1, #9, #10, #11 and #12 saves about **€67.38**.
 
 **Missing — add these**
 
@@ -38,7 +38,7 @@ Removing #1, #9, #10 and #11 saves about **€22.46**.
 | EV (wired option B only) | **M5Stack A146-B PwrCAN cable** (2 × 50 cm, XT30(2+2) female) | Mouser 170-A146-B | Mates with the PowerHub CAN connector. Red = V, Black = GND, White = CAN-L, Green = CAN-H |
 | EV (wired option B only) | **SparkFun CAB-10087 OBD-II → DB9 cable** | Mouser (SparkFun) | Plugs into the car |
 | EV (wired option B only) | **DB9 male → screw-terminal adapter** | Amazon | Makes the DB9 end screw-terminal, so nothing to solder or cap |
-| EV | **Car 12 V socket plug → 5.5×2.1 mm DC lead** (fused) | Amazon / car shop | Powers the PowerHub from the switched 12 V socket |
+| EV | **USB-C car charger** for the 12 V socket (≥ 1 A) + USB-C cable | Any | Powers the AtomS3-Lite logger (only needed if you go back to the PowerHub: a 12 V → 5.5×2.1 mm lead instead) |
 
 ---
 
@@ -216,7 +216,27 @@ Diode legs: bend the last 11 mm back onto itself the same way.
 
 ---
 
-## 2. EV Car Logger (PowerHub)
+## 2. EV Car Logger
+
+### 2.00 Recommended build: spare AtomS3-Lite + vLinker + GPS (no PowerHub, no CAN wiring)
+
+```
+ Car 12 V socket ──► USB-C car charger ──USB-C cable──► AtomS3-Lite (spare unit)
+                                                          │ own Grove port (5 V, G1, G2)
+                                                          └──(U190's Grove cable)──► U190 GPS ──► SMA antenna on the dash
+ Car OBD-II port ──► vLinker iCar Pro 2S  ┄┄ Bluetooth LE ┄┄►  AtomS3-Lite
+```
+
+| # | Connection | Check |
+|---|---|---|
+| L1 | Car socket → USB-C charger → AtomS3 | ✅ 5 V through the Atom's own 1 A fuse. Load ≈ Atom 0.1–0.35 A + GPS 0.04 A. Socket is live only with the car on, so the logger can't drain the 12 V battery |
+| L2 | U190 → AtomS3 Grove | ✅ Plug-in. UART 115200 on G1/G2 (swap RX/TX in firmware if there's no data). 5 V, 41 mA |
+| L3 | vLinker ⇄ AtomS3 | ✅ ESP32-S3 has BLE. Same as A2/A3 below |
+| L4 | Storage | ✅ ~5 MB free flash ≈ 40 h of driving at 1 record/s (~32 bytes each). Upload over Wi-Fi when the car is switched on at home, or through a phone hotspot |
+| L5 | Power loss at switch-off | ⚠ Write to flash every few seconds with a power-loss-safe file system (LittleFS). The last few seconds of a trip can be lost |
+
+The PowerHub sections below (2.0–2.3) are kept as an alternative.
+Choose the PowerHub only if you need logging/upload after the car is switched off (it has a battery), a real-time clock without GPS, or wired raw CAN capture.
 
 There are two ways to get the car's data. **Option A needs no wiring into the car at all** and is recommended.
 
