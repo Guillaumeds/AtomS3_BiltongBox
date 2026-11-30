@@ -31,7 +31,8 @@ Legend for the **Source** notes:
 
 | Item | Qty | Known | Unknown (to fill in) |
 |---|---|---|---|
-| 12 V 4-pin PWM fans | 4 | 12 V, 4-pin PWM, driven as **2 channels × 2 fans** | Make/model, current per fan, PWM pull-up voltage, tach pulses/rev, minimum duty / stop behaviour |
+| Corsair **RS120** 120 mm PWM fan (CO-9050193-WW, white), driven as **2 channels × 2 fans** | 4 (triple pack bought; a 4th is needed) | 12 V DC, **0.4 A rated** (4.8 W), up to 2100 rpm, 72.8 CFM, 4.15 mmH₂O, 36 dBA, magnetic dome bearing. 4-pin PWM with **built-in daisy-chain plug**. **Zero RPM mode** (stops at low duty) | PWM pull-up voltage and tach type: measure (wiring guide §1.7) |
+| vLinker **iCar Pro 2S** OBD-II adapter | 1 | Bluetooth 5.2 Low Energy, ELM327-compatible, EV/hybrid support (headers, filters, flow control), auto-sleep ~3 mA | BLE service UUIDs: discover in firmware |
 
 ## 3. Proposed in design discussion, **not yet bought**
 
@@ -43,7 +44,7 @@ Legend for the **Source** notes:
 | 2× Schottky diode (BAT85S-TAP or 1N5819-T) | Open-drain style fan PWM drive, keeps fan's 5 V pull-up off the ESP32 | Not bought |
 | WAGO 221-412/413/415 lever connectors (~14) | Solder-free wire joins | Not bought |
 | 12 V ≥ 2 A supply (e.g. Mean Well GE24I12-P1J + UK plug) + 2.1 mm jack-to-screw-terminal (Adafruit 368) | Fan power | Not bought |
-| 2× 4-pin PWM fan splitter 1→2 | Pair fans per PWM channel | Not stocked by Mouser; buy elsewhere |
+| 2× 4-pin PWM fan extension cable (to cut into pigtails) | RS120 fans daisy-chain, so no splitters needed | Not bought |
 | 3× spare Grove cables to cut (e.g. M5Stack A034-C) | Pigtails from Port A/B/C | Not bought |
 
 ---
@@ -345,7 +346,7 @@ Decide: drop fan tach, or split functions across a second AtomS3-Lite (3 were bo
    Set the mux **Vlogic switch to 3V**.
 2. **GPIO budget** exceeds 8 pins (§5.4). Decide what moves to a second AtomS3-Lite or gets dropped.
 3. **Fan PWM drive.** The fans pull their PWM input up internally, possibly to 5 V. Drive through a Schottky diode (cathode toward the ESP32) or measure the pull-up voltage first.
-4. **Fans' specs unknown** (current, pull-up voltage, tach pulses/rev). Needed for the 12 V supply sizing and firmware.
+4. **Fans:** Corsair RS120, 0.4 A each → 12 V supply ≥ 3 A. PWM pull-up voltage and tach type still to measure.
 5. **Relay coil current** is estimated, not measured. Affects the 5 V budget (§5.3).
 6. **Far SHT41 (1 m Qwiic run).** It has only the SHT41 board's 10 kΩ pull-ups. Keep it at 100 kHz, or lower if reads fail.
 7. **GPS and ultrasonic UART levels and pin labels** need confirming on the bench before connecting to the ESP32.

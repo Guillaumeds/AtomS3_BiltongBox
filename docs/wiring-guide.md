@@ -31,12 +31,13 @@ Removing #1, #9, #10 and #11 saves about **€22.46**.
 | For | Item | Where | Why |
 |---|---|---|---|
 | Biltong | **12 V ≥ 3 A power supply**, 5.5×2.1 mm centre-positive (e.g. Mean Well GST36B12-P1J + an IEC C13 "kettle" lead; check the exact part on Mouser) | Mouser | Powers the fans and, through the DFR0884, the AtomS3. Nothing in the cart supplies 12 V |
-| Biltong | 2× **4-pin PWM fan splitter, 1→2** | Amazon / PC shop | Pairs the fans per channel. Mouser doesn't stock them |
+| Biltong | 2× **4-pin PWM fan extension cable** (male ↔ female) | Amazon / PC shop | The Corsair RS120 fans daisy-chain themselves, so **no splitters**. Cut each extension; keep the half whose connector the fan plugs into (the pin end) as a pigtail |
+| Biltong | 4th RS120 fan | Amazon | A triple pack has 3 fans; 2 channels × 2 fans needs 4 |
 | Biltong | **USB-A → USB-C cable** | Any | DFR0884 output → AtomS3 |
 | Biltong | **Thermal cut-off** (e.g. 70 °C bimetal) in series with the heater | Electrical supplier | Hardware safety. If the firmware hangs, the relay stays latched ON |
-| EV | **M5Stack A146-B PwrCAN cable** (2 × 50 cm, XT30(2+2) female) | Mouser 170-A146-B | Mates with the PowerHub CAN connector. Red = V, Black = GND, White = CAN-L, Green = CAN-H |
-| EV | **SparkFun CAB-10087 OBD-II → DB9 cable** | Mouser (SparkFun) | Plugs into the car |
-| EV | **DB9 male → screw-terminal adapter** | Amazon | Makes the DB9 end screw-terminal, so nothing to solder or cap |
+| EV (wired option B only) | **M5Stack A146-B PwrCAN cable** (2 × 50 cm, XT30(2+2) female) | Mouser 170-A146-B | Mates with the PowerHub CAN connector. Red = V, Black = GND, White = CAN-L, Green = CAN-H |
+| EV (wired option B only) | **SparkFun CAB-10087 OBD-II → DB9 cable** | Mouser (SparkFun) | Plugs into the car |
+| EV (wired option B only) | **DB9 male → screw-terminal adapter** | Amazon | Makes the DB9 end screw-terminal, so nothing to solder or cap |
 | EV | **Car 12 V socket plug → 5.5×2.1 mm DC lead** (fused) | Amazon / car shop | Powers the PowerHub from the switched 12 V socket |
 
 ---
@@ -56,8 +57,8 @@ Removing #1, #9, #10 and #11 saves about **€22.46**.
        ┌─────────────┼────────────────┼─────────────────────────┐
        │             │                │                         │
        ▼             ▼                ▼                         ▼
-  DFR0884       Fan splitter 1   Fan splitter 2           Port B black (GND)
-  12V→5V USB    → Fan 1 + Fan 2  → Fan 3 + Fan 4
+  DFR0884       Fan pigtail 1    Fan pigtail 2            Port B black (GND)
+  12V→5V USB    → Fan 1 → Fan 2  → Fan 3 → Fan 4   (RS120 daisy-chain)
        │
    USB-A → USB-C cable
        ▼
@@ -91,21 +92,28 @@ Each SHT41 uses ONE of its two connectors. Never chain one SHT41 into another.
 
 ### 1.3 Fans (Port B, Port C and Port A white)
 
-Cut both fan splitters' **input** plug off. Before cutting, label the 4 wires by pin position:
+Fans: **Corsair RS120** (CO-9050193-WW), 12 V, rated 0.4 A each, 2100 rpm, built-in daisy-chain plugs.
+Per channel: fan 1's 4-pin plug goes into the pigtail; fan 2 plugs into fan 1's daisy-chain plug.
+Pigtail = a 4-pin fan extension cable, cut. Before cutting, label the 4 wires by pin position:
 pin 1 = GND, pin 2 = +12 V, pin 3 = tach, pin 4 = PWM (next to the plastic key). Colours vary by brand.
 
 ```
-Port B yellow G7 ── W6 ──|◄── W7 ── Splitter 1 PWM (pin 4)
+Pigtail 1 ◄── Fan 1 plug ── Fan 1 ══daisy-chain══ Fan 2
+Pigtail 2 ◄── Fan 3 plug ── Fan 3 ══daisy-chain══ Fan 4
+```
+
+```
+Port B yellow G7 ── W6 ──|◄── W7 ── Pigtail 1 PWM (pin 4)
                           ↑ BAT85 diode: striped end ( | ) toward the ESP32 side
-Port B white  G8 ── W8 ── Splitter 1 TACH (pin 3)
+Port B white  G8 ── W8 ── Pigtail 1 TACH (pin 3)
 Port B black GND ── W2 (GND, 5-way)
 Port B red    5V ── W5 (5V park, never used)
 
-Port C yellow G5 ── W9 ──|◄── W10 ── Splitter 2 PWM (pin 4)
-Port A white G39 ── W11 ───────────── Splitter 2 TACH (pin 3)
+Port C yellow G5 ── W9 ──|◄── W10 ── Pigtail 2 PWM (pin 4)
+Port A white G39 ── W11 ───────────── Pigtail 2 TACH (pin 3)
 
-Splitter 1 & 2  +12 V (pin 2) ── W1 (12V+)
-Splitter 1 & 2  GND   (pin 1) ── W2 (GND)
+Pigtail 1 & 2  +12 V (pin 2) ── W1 (12V+)
+Pigtail 1 & 2  GND   (pin 1) ── W2 (GND)
 ```
 
 ### 1.4 3.3 V feed for the sensors + AC current sensor (Port A yellow, Port C white)
@@ -151,7 +159,7 @@ Mains joins: WAGO 221-413/415 (rated 450 V / 32 A).
 | # | From → To | Method | Engineering check |
 |---|---|---|---|
 | B1 | Mains → 12 V PSU | Plug | ✅ Sealed, approved adapter |
-| B2 | PSU 12V+/0V → W1/W2 | Cut DC plug, WAGO 221-415 | ✅ 3 A ≫ load. Budget: fans 4×≤0.3 A + DFR0884 ≈0.5 A ≈ 1.7 A |
+| B2 | PSU 12V+/0V → W1/W2 | Cut DC plug, WAGO 221-415 | ✅ Budget: 4 RS120 × 0.4 A (rated maximum) = 1.6 A + DFR0884 ≈ 0.5 A = 2.1 A, under 3 A. A 2 A supply would be too small |
 | B3 | W1/W2 → DFR0884 red/black | WAGO | ✅ Input 12 V is inside its 12–24 V range; it has reverse-polarity protection |
 | B4 | DFR0884 USB-A → AtomS3 USB-C | USB-A→C cable | ✅ 5 V. The AtomS3's own 1 A fuse limits the 5 V side. Peak ≈ 0.75 A (Wi-Fi + 4 relay coils) |
 | B5 | AtomS3 on A130 | Plug | ✅ A130 lists AtomS3-Lite as supported. Port A = G38/G39, B = G7/G8, C = G5/G6. Check the Atom's own Grove port is still reachable once seated |
@@ -163,10 +171,11 @@ Mains joins: WAGO 221-413/415 (rated 450 V / 32 A).
 | B11 | Far SHT41 via Qwiic Adapter | 2× 500 mm | ✅ ~1 m with 10 kΩ pull-ups. OK at 100 kHz; drop to 50 kHz if reads fail |
 | B12 | G38 → W3 → mux V+ and SEN0211 | WAGO 221-413 | ✅ Load < 10 mA, within GPIO limits. Use the strongest drive setting. About 100 µF of board capacitors charge in a few ms at switch-on (brief, self-limited). Turn G38 on at boot **before** starting I2C |
 | B13 | Grove-side red stub, Port A/B/C red → W5 | WAGO 221-415 | ✅ All the same 5 V net, parked so nothing bare touches anything. **Never join W5 to W1 (12 V)** |
-| B14 | G7 / G5 → BAT85 → splitter PWM | 2× 221-412 per channel | ✅ ESP32 LOW → diode pulls fan PWM to ~0.3 V (fan reads LOW). ESP32 HIGH → diode blocks, fan's own pull-up (≤ 5.25 V) makes HIGH. No voltage above 3.3 V reaches the ESP32. Diode rated 30 V, leakage 2 µA, ~10 pF (fine at 25 kHz). If the controller is off, fans run at 100 % — fails safe |
-| B15 | G8 / G39 → splitter TACH | 221-412 | ✅ Fan tach is open-collector; ESP32 internal pull-up to 3.3 V. Splitters pass the tach of one fan only — which is what you want. **Check first** (§1.7 step 3) |
+| B14 | G7 / G5 → BAT85 → pigtail PWM | 2× 221-412 per channel | ✅ ESP32 LOW → diode pulls fan PWM to ~0.3 V (fan reads LOW). ESP32 HIGH → diode blocks, fan's own pull-up (≤ 5.25 V) makes HIGH. No voltage above 3.3 V reaches the ESP32. Diode rated 30 V, leakage 2 µA, ~10 pF (fine at 25 kHz). If the controller is off, fans run at 100 % — fails safe |
+| B15 | G8 / G39 → pigtail TACH | 221-412 | ✅ Fan tach is open-collector; ESP32 internal pull-up to 3.3 V. A daisy-chain reports one fan's speed per channel. **Check first** (§1.7 step 3) |
 | B16 | Port B black → W2 | WAGO | ✅ Return path for the PWM/tach signals. Grounds are already common through the DFR0884 (non-isolated) |
-| B17 | Splitter +12 V / GND → W1 / W2 | WAGO | ✅ Fans powered directly from the PSU, not through any electronics |
+| B17 | Pigtail +12 V / GND → W1 / W2 | WAGO | ✅ Fans powered directly from the PSU. 2 fans × 0.4 A = 0.8 A through each pigtail and through fan 1's daisy-chain plug: fine for 4-pin fan connectors |
+| B17b | 0 % PWM | Firmware | ✅ RS120 has a **Zero RPM mode**: fans stop at low duty, so no relay is needed to switch them off |
 | B18 | G6 → SEN0211 signal | 221-412 | ✅ G6 is ADC1 (works with Wi-Fi on). Board powered at 3.3 V, so its output can't exceed 3.3 V |
 | B19 | Port A/C black + SEN0211 GND → W4 | 221-413 | ✅ |
 | B20 | Relay contacts → mains loads | Screw plugs | ✅ 10 A / 250 V AC. Fuse each load. Thermal cut-off in series with the heater. Plastic enclosure, mains kept away from low voltage |
@@ -181,8 +190,8 @@ Diode legs: bend the last 11 mm back onto itself the same way.
 ### 1.7 Bring-up order (do it in this order)
 
 1. **Relay contacts:** with nothing powered, use a continuity tester to find the COM/NO pin pairs on each HT3.96 terminal.
-2. **12 V only:** PSU → W1/W2 → splitters with fans. Fans should spin at full speed (PWM floating = 100 %).
-3. **Fan signal check, before connecting to the Atom:** with fans running, measure each splitter's
+2. **12 V only:** PSU → W1/W2 → pigtails with fans. Fans should spin at full speed (PWM floating = 100 %).
+3. **Fan signal check, before connecting to the Atom:** with fans running, measure each pigtail's
    - PWM wire to GND: expect **3.3–5.25 V**.
    - TACH wire to GND: expect it to float near 0 V. If it sits at **5 V or 12 V**, that fan has its own pull-up. **Don't connect it to the ESP32**; tell me.
 4. **AtomS3 alone on USB:** flash the firmware. Measure G38 (Port A yellow) = **~3.2 V**.
@@ -209,7 +218,32 @@ Diode legs: bend the last 11 mm back onto itself the same way.
 
 ## 2. EV Car Logger (PowerHub)
 
-### 2.1 Diagram
+There are two ways to get the car's data. **Option A needs no wiring into the car at all** and is recommended.
+
+### 2.0 Option A — vLinker iCar Pro 2S Bluetooth OBD adapter (recommended)
+
+```
+ Car OBD-II port ──► vLinker iCar Pro 2S (plugs straight in, stays there)
+                          ┊  Bluetooth Low Energy (ELM327 commands)
+                          ┊
+ PowerHub (ESP32-S3) ◄────┘    no cable between them
+
+ Car 12 V accessory socket ──► 12V-plug → 5.5×2.1 mm lead (fused) ──► PowerHub "DC 9–20 V" jack
+ U190 GPS unit ──(its Grove cable)──► PowerHub PORT.UART (blue Grove port)
+ GPS SMA antenna (1 m lead) ──► U190; antenna on the dash, under the windscreen
+ PowerHub's own Wi-Fi/BLE antenna (SMA) ──► screwed on (needed for the BLE link)
+```
+
+| # | Connection | Check |
+|---|---|---|
+| A1 | vLinker → OBD-II | ✅ Commercial adapter with its own protection. Sleeps at ~3 mA when the car is off, so it can stay plugged in |
+| A2 | vLinker ⇄ PowerHub | ✅ ESP32-S3 supports BLE; the vLinker uses BLE 5.2 (that's how it works with iPhones). The firmware acts as a BLE client and sends ELM327 `AT`/OBD/UDS requests. Its EV features (headers, filters, flow control) cover EV-specific data such as state of charge and battery temperature |
+| A3 | Limits | ⚠ Only one BLE connection at a time: close phone OBD apps while logging. Polled requests (roughly 10–20 values per second) rather than full raw-bus capture |
+
+With Option A you do **not** need the A146-B cable, the CAB-10087 cable or the DB9 adapter.
+E1 (power), E7 (GPS) and E8 (antenna) below still apply.
+
+### 2.1 Option B — wired CAN (diagram)
 
 ```
  Car 12 V accessory socket ──► 12V-plug → 5.5×2.1 mm lead (fused) ──► PowerHub "DC 9–20 V" jack
