@@ -15,6 +15,9 @@ class SVG:
         s.add(f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="5" fill="#fff3d6" stroke="#e08a00" stroke-width="2"/>')
         s.add(f'<rect x="{x+4}" y="{y+4}" width="10" height="{h-8}" fill="#ff9f1a"/>')
         s.text(x+w/2+6,y+15,name,13,'middle','bold'); s.text(x+w/2+6,y+29,kind,10,'middle')
+    def twist(s,x,y,name,w=86,h=34):
+        s.add(f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="5" fill="#f5f5f5" stroke="#777" stroke-width="2" stroke-dasharray="5 3"/>')
+        s.text(x+w/2,y+15,name,13,'middle','bold'); s.text(x+w/2,y+29,'twist + tape',10,'middle')
     def wire(s,pts,color,width=3,dash=None,label=None,lpos=None,lsize=12,lcolor=None):
         d=' '.join(f'{x},{y}' for x,y in pts)
         s.add(f'<polyline points="{d}" fill="none" stroke="{color}" stroke-width="{width}" stroke-linejoin="round" {"stroke-dasharray=\""+dash+"\"" if dash else ""}/>')
