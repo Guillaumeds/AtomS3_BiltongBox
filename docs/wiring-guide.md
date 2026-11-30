@@ -277,6 +277,41 @@ If both ends of the A146-B are XT30 plugs, cut it in half: one half for this bui
 | E7 | U190 → PowerHub Port C | Grove cable | ✅ U190 is designed for a Port C (UART) socket. 5 V, 41 mA; Port C can supply 300–600 mA. **Port C power is switched; enable it in firmware.** If no NMEA arrives, swap RX/TX in firmware |
 | E8 | Antenna → U190 SMA | Screw | ✅ Active antenna, needs a sky view |
 
+### 2.2b Target car: Nissan Leaf ZE0 (2010/2011) — is one CAN enough?
+
+**Yes, for logging.** The Leaf has three CAN buses, all on the OBD-II port:
+
+| Bus | OBD pins | Carries | Reached by our setup? |
+|---|---|---|---|
+| **Car-CAN** | 6 (H) / 14 (L) | General vehicle data **plus** diagnostic access to the battery controller (LBC) | ✅ vLinker (option A) and CAB-10087 (option B) both use these pins |
+| EV-CAN | 12 / 13 (sources disagree on which is H/L) | High-rate battery and drivetrain broadcasts (e.g. 0x1DB at 100 Hz) | ❌ Not wired by either option |
+| AV-CAN | 3 / 11 | Navigation and display screen | ❌ Not needed |
+
+What Car-CAN gives you (CAN 11-bit, 500 kbit/s; the Leaf has **no** standard OBD-II PIDs):
+
+- **Listening to Car-CAN** (the Gen-1 Leaf has no secure gateway):
+  - 0x5B3: state of health and battery energy (GIDs × 80 Wh), 2 Hz
+  - 0x5C5: odometer, 10 Hz
+  - 0x284: wheel and vehicle speed
+  - 0x292: 12 V battery voltage
+- **Asking the battery controller** (request 0x79B, reply 0x7BB; the same method LeafSpy and OVMS use):
+  - state of charge, pack voltage and current, Hx, Ah
+  - all 96 cell-pair voltages
+  - the 4 battery temperatures
+  - polled a few times per second
+- **GPS:** speed, position and altitude, as a cross-check.
+
+**What only EV-CAN would add:** 100 Hz raw current/voltage, motor rpm and torque, and detailed charger frames.
+That matters for drivetrain analysis, not for trip/battery logging. OVMS uses both buses because it also does
+remote control and detailed charge reporting.
+If you ever need EV-CAN, it needs a second CAN controller (ESP32-S3 has only one), e.g. the spare AtomS3-Lite
++ A103 CAN base, on pins 12/13 through a custom OBD pigtail.
+
+⚠ **Adapter check:** LeafSpy's developer reports that many cheap ELM327 clones no longer work with the Leaf, and recommends
+vLinker FD+/MC+/FS or LELink. The **iCar Pro 2S isn't on that list**. Test it early: with a phone app (Car Scanner, or LeafSpy Pro
+if it connects), confirm you get battery data before writing firmware. Note that the first Leafs sold in late 2010 are model year 2011;
+LeafSpy covers 2011+.
+
 ### 2.3 EV firmware pin map
 
 | Function | Pin | Setting |
