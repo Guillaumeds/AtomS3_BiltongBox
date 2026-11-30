@@ -11,7 +11,7 @@ in a WAGO lever connector (written **W#** below).
 
 | # | Item | Qty in cart | Verdict | Why |
 |---|---|---|---|---|
-| 1 | A103 Atomic CANBus base | 1 | ❌ **Remove** | PowerHub already has a CAN port, and the ESP32-S3 has only **one** CAN controller |
+| 1 | A103 Atomic CANBus base | 1 | ✅ **Keep** | EV logger: spare AtomS3-Lite sits on it and reads the car's CAN directly (§2.00). Isolated transceiver, no built-in termination |
 | 2 | A130 Atomic Port ABC base | 1 | ✅ Keep | Biltong Box: turns the AtomS3 header into 3 Grove ports |
 | 3 | A034-C Grove cable 50 cm | 2 | ✅ Keep | Cut in half → 4 pigtails (3 needed + 1 spare) |
 | 4 | BAT85S-TAP diode | 4 | ✅ Keep | 2 needed (fan PWM) + 2 spare. Vishay has issued an end-of-life notice, but it's in stock |
@@ -21,10 +21,10 @@ in a WAGO lever connector (written **W#** below).
 | 8 | DFR0884 12 V→5 V USB buck | 1 | ✅ Keep | Flying red/black input leads go into WAGOs. Output is USB-A, so you **need a USB-A→USB-C cable** |
 | 9 | Adafruit 4210 QT cable 100 mm | 3 | ➖ Optional | You already own 5× SparkFun PRT-17257 (500 mm), which is enough |
 | 10 | Adafruit 5385 QT cable 400 mm | 2 | ➖ Optional | Same reason |
-| 11 | U085 Unit CAN | 1 | ❌ **Remove** | Same reason as #1 |
+| 11 | U085 Unit CAN | 1 | ❌ **Remove** | A103 already provides the CAN transceiver, and the ESP32-S3 has only **one** CAN controller |
 | 12 | K148 PowerHub Kit (with battery) | 1 | ❌ **Remove** | A spare AtomS3-Lite + the vLinker over Bluetooth does the same job (§2.00). No Li-ion battery in a hot car |
 
-Removing #1, #9, #10, #11 and #12 saves about **€67.38**.
+Removing #9, #10, #11 and #12 saves about **€60.72**.
 
 **Missing — add these**
 
@@ -35,9 +35,9 @@ Removing #1, #9, #10, #11 and #12 saves about **€67.38**.
 | Biltong | 4th RS120 fan | Amazon | A triple pack has 3 fans; 2 channels × 2 fans needs 4 |
 | Biltong | **USB-A → USB-C cable** | Any | DFR0884 output → AtomS3 |
 | Biltong | **Thermal cut-off** (e.g. 70 °C bimetal) in series with the heater | Electrical supplier | Hardware safety. If the firmware hangs, the relay stays latched ON |
-| EV (wired option B only) | **M5Stack A146-B PwrCAN cable** (2 × 50 cm, XT30(2+2) female) | Mouser 170-A146-B | Mates with the PowerHub CAN connector. Red = V, Black = GND, White = CAN-L, Green = CAN-H |
-| EV (wired option B only) | **SparkFun CAB-10087 OBD-II → DB9 cable** | Mouser (SparkFun) | Plugs into the car |
-| EV (wired option B only) | **DB9 male → screw-terminal adapter** | Amazon | Makes the DB9 end screw-terminal, so nothing to solder or cap |
+| EV (PowerHub only — not needed) | **M5Stack A146-B PwrCAN cable** (2 × 50 cm, XT30(2+2) female) | Mouser 170-A146-B | Mates with the PowerHub CAN connector. Red = V, Black = GND, White = CAN-L, Green = CAN-H |
+| EV | **SparkFun CAB-10087 OBD-II → DB9 cable** | Mouser (SparkFun) | Plugs into the car |
+| EV | **DB9 male → screw-terminal adapter** | Amazon | Makes the DB9 end screw-terminal, so nothing to solder or cap |
 | EV | **USB-C car charger** for the 12 V socket (≥ 1 A) + USB-C cable | Any | Powers the AtomS3-Lite logger (only needed if you go back to the PowerHub: a 12 V → 5.5×2.1 mm lead instead) |
 
 ---
@@ -218,25 +218,44 @@ Diode legs: bend the last 11 mm back onto itself the same way.
 
 ## 2. EV Car Logger
 
-### 2.00 Recommended build: spare AtomS3-Lite + vLinker + GPS (no PowerHub, no CAN wiring)
+### 2.00 Recommended build: spare AtomS3-Lite + A103 CAN base + GPS (direct CAN, no PowerHub)
+
+The vLinker over Bluetooth only updated every 1–2 s. Reading the CAN bus directly gives every broadcast frame at its
+native rate and lets the logger poll the battery controller itself (~5–10 times a second).
 
 ```
  Car 12 V socket ──► USB-C car charger ──USB-C cable──► AtomS3-Lite (spare unit)
-                                                          │ own Grove port (5 V, G1, G2)
-                                                          └──(U190's Grove cable)──► U190 GPS ──► SMA antenna on the dash
- Car OBD-II port ──► vLinker iCar Pro 2S  ┄┄ Bluetooth LE ┄┄►  AtomS3-Lite
+                                                          │ seated on
+                                                          ▼
+                                                 A103 Atomic CAN base ── HT3.96 screw plug
+                                                          │                 CANH  CANL  NC  GND
+ Car OBD-II ──► SparkFun CAB-10087 ──► DB9 screw adapter  │                  ▲     ▲         ▲
+                                          pin 3 (CAN-H) ──┼──────────────────┘     │         │
+                                          pin 5 (CAN-L) ──┼────────────────────────┘         │
+                                          pin 1 (sig GND) ┼──────────────────────────────────┘
+                                          pin 9 (+12 V)   ── LEAVE EMPTY
+                                          (twist the CAN-H/CAN-L pair; a spare Grove pigtail works as the wire)
+
+ AtomS3 own Grove port ──(U190's Grove cable)──► U190 GPS ──► SMA antenna on the dash
 ```
 
 | # | Connection | Check |
 |---|---|---|
-| L1 | Car socket → USB-C charger → AtomS3 | ✅ 5 V through the Atom's own 1 A fuse. Load ≈ Atom 0.1–0.35 A + GPS 0.04 A. Socket is live only with the car on, so the logger can't drain the 12 V battery |
-| L2 | U190 → AtomS3 Grove | ✅ Plug-in. UART 115200 on G1/G2 (swap RX/TX in firmware if there's no data). 5 V, 41 mA |
-| L3 | vLinker ⇄ AtomS3 | ✅ ESP32-S3 has BLE. Same as A2/A3 below |
-| L4 | Storage | ✅ ~5 MB free flash ≈ 40 h of driving at 1 record/s (~32 bytes each). Upload over Wi-Fi when the car is switched on at home, or through a phone hotspot |
-| L5 | Power loss at switch-off | ⚠ Write to flash every few seconds with a power-loss-safe file system (LittleFS). The last few seconds of a trip can be lost |
+| L1 | Car socket → USB-C charger → AtomS3 | ✅ 5 V through the Atom's 1 A fuse. Load ≈ Atom 0.1–0.35 A + GPS 0.04 A + A103 isolated DC-DC (1 W max). Socket is live only with the car on, so the logger can't drain the 12 V battery |
+| L2 | AtomS3 → A103 | ✅ Plug-in. A103 header: CAN_TX on J3 pin 2 = **G5**, CAN_RX on J3 pin 3 = **G6**, powered from the Atom's 5 V |
+| L3 | A103 → car | ✅ CA-IS3050G **isolated** transceiver with fuses, TVS and gas discharge protection; ±12 V common mode; ground-loss protected to ±40 V. **No termination resistor on the A103 — correct**, because the car bus is already terminated. Terminal GND (isolated side) goes to OBD pin 5 (signal ground) as the CAN reference |
+| L4 | OBD pins | ✅ CAB-10087 maps OBD 6→DB9 3 (CAN-H), 14→5 (CAN-L), 5→1 (signal GND). DB9 pin 9 (OBD 16, always-on 12 V) stays empty |
+| L5 | U190 → AtomS3 Grove | ✅ Plug-in. UART 115200 on G1/G2 (swap RX/TX in firmware if there's no data). Still reachable with the A103 fitted? Check, as with the A130 |
+| L6 | Storage | ✅ ~5 MB free flash. Log the decoded values (not every raw frame) at 5–10 Hz: ≈ 8–15 h of driving. Upload over Wi-Fi at home or a phone hotspot |
+| L7 | Power loss at switch-off | ⚠ Write to flash every few seconds with LittleFS. At most the last few seconds of a trip are lost |
 
-The PowerHub sections below (2.0–2.3) are kept as an alternative.
-Choose the PowerHub only if you need logging/upload after the car is switched off (it has a battery), a real-time clock without GPS, or wired raw CAN capture.
+**Firmware:** TWAI on TX=G5, RX=G6, 500 kbit/s, 11-bit IDs.
+Start in **listen-only** mode and record the broadcast frames (0x5B3, 0x5C5, 0x284, 0x292, …).
+Then switch to normal mode and poll the battery controller (request 0x79B → reply 0x7BB, ISO-TP).
+Polling 5–10 times a second is plenty; going faster gains nothing and loads the car's bus.
+
+The vLinker stays useful for phone diagnostics (LeafSpy / Car Scanner); just unplug it while the logger runs.
+The PowerHub sections below (2.0–2.3) are kept for reference only.
 
 There are two ways to get the car's data. **Option A needs no wiring into the car at all** and is recommended.
 
