@@ -18,7 +18,7 @@ in a WAGO lever connector (written **W#** below).
 | 5 | WAGO 221-412 (2-way) | 10 | ✅ Keep | 7 needed + 3 spare. ⚠ Mouser marks it "business customers only, not shipped to EU/UK consumers" |
 | 6 | WAGO 221-413 (3-way) | 2 | ✅ Keep | 2 needed. Same ⚠ shipping note. Buy extra for mains joins |
 | 7 | WAGO 221-415 (5-way) | 2 | ⚠ **Make it 3** | 3 needed (12V+, GND, 5V park) |
-| 8 | DFR0884 12 V→5 V USB buck | 1 | ✅ Keep | Flying red/black input leads go into WAGOs. Output is USB-A, so you **need a USB-A→USB-C cable** |
+| 8 | DFR0884 12 V→5 V USB buck | 1 | ❌ **Remove** | The AtomS3 runs from your spare USB adapter instead |
 | 9 | Adafruit 4210 QT cable 100 mm | 3 | ➖ Optional | You already own 5× SparkFun PRT-17257 (500 mm), which is enough |
 | 10 | Adafruit 5385 QT cable 400 mm | 2 | ➖ Optional | Same reason |
 | 11 | U085 Unit CAN | 1 | ✅ **Keep** | EV logger CAN interface, Grove Port B of the CoreS3-SE. Isolated CA-IS3050G |
@@ -31,11 +31,9 @@ Removing #1, #9, #10 and #12 saves about **€57.37**; adding #13 costs about �
 
 | For | Item | Where | Why |
 |---|---|---|---|
-| Biltong | **12 V ≥ 3 A power supply**, 5.5×2.1 mm centre-positive (e.g. Mean Well GST36B12-P1J + an IEC C13 "kettle" lead; check the exact part on Mouser) | Mouser | Powers the fans and, through the DFR0884, the AtomS3. Nothing in the cart supplies 12 V |
 | Biltong | 2× **4-pin PWM fan extension cable** (male ↔ female) | Amazon / PC shop | The Corsair RS120 fans daisy-chain themselves, so **no splitters**. Cut each extension; keep the half whose connector the fan plugs into (the pin end) as a pigtail |
-| Biltong | 4th RS120 fan | Amazon | A triple pack has 3 fans; 2 channels × 2 fans needs 4 |
-| Biltong | **USB-A → USB-C cable** | Any | DFR0884 output → AtomS3 |
-| Biltong | **Thermal cut-off** (e.g. 70 °C bimetal) in series with the heater | Electrical supplier | Hardware safety. If the firmware hangs, the relay stays latched ON |
+| Biltong | USB cable for your spare USB adapter → AtomS3 USB-C | Own | Adapter ≥ 1 A |
+| Biltong | **Thermal cut-off**, DC-rated above the heater current (e.g. 70 °C bimetal), + **inline blade-fuse holder** for the heater circuit | Electrical / car-parts shop | Hardware safety. If the firmware hangs, the relay stays latched ON |
 | EV (PowerHub only — not needed) | **M5Stack A146-B PwrCAN cable** (2 × 50 cm, XT30(2+2) female) | Mouser 170-A146-B | Mates with the PowerHub CAN connector. Red = V, Black = GND, White = CAN-L, Green = CAN-H |
 | EV | **SparkFun CAB-10087 OBD-II → DB9 cable** | Mouser (SparkFun) | Plugs into the car |
 | EV | **DB9 male → screw-terminal adapter** | Amazon | Makes the DB9 end screw-terminal, so nothing to solder or cap |
@@ -48,22 +46,17 @@ Removing #1, #9, #10 and #12 saves about **€57.37**; adding #13 costs about �
 
 ### 1.1 What goes where (overview)
 
+Three separate supplies. Their 0 V sides only meet where noted.
+
 ```
-                         ┌──────────────────────────────┐
-   MAINS 230 V ─────────►│ 12 V 10 A power supply (own)  │  12V+ ──► 4 A inline fuse ──► W1
-                         └──────────┬───────────────────┘
-                              12V+  │  0V
-                                    ▼
-                  W1 (12V+)   and   W2 (GND)   ◄── WAGO 221-415 each
-                     │                │
-       ┌─────────────┼────────────────┼─────────────────────────┐
-       │             │                │                         │
-       ▼             ▼                ▼                         ▼
-  DFR0884       Fan pigtail 1    Fan pigtail 2            Port B black (GND)
-  12V→5V USB    → Fan 1 → Fan 2  → Fan 3 → Fan 4   (RS120 daisy-chain)
-       │
-   USB-A → USB-C cable
-       ▼
+ FAN SUPPLY 12 V 1.42 A (own) ──► W1 (12V+) / W2 (0V)
+        ├─► Fan pigtail 1 → RS120 #1 ⇒ RS120 #2           (PWM ch 1)
+        ├─► Fan pigtail 2 → RS120 #3 ⇒ 40 mm fan           (PWM ch 2, 40 mm plugs into #3's daisy-chain plug)
+        └─  W2 also takes Port B black  ◄── the ONLY link between the fan 0 V and the Atom 0 V (required)
+
+ HEATER SUPPLY 12 V 10 A (own) ──► fuse ─► thermal cut-off ─► Relay COM … NO ─► heater pads (§1.5)
+
+ SPARE USB ADAPTER (≥ 1 A) ──USB cable──► AtomS3-Lite USB-C
  ┌───────────────────────────── AtomS3-Lite ──────────────────────────────┐
  │  own Grove port (G2=SDA, G1=SCL)                         USB-C (power)  │
  └───────┬───────────────────────────────────────────────────────────────┘
@@ -140,31 +133,32 @@ Port A red 5V, Port C red 5V ──► W5 (5V park)
 SEN0211: plug the clamp probe's 3.5 mm jack into the board. Cut the far end of the board's Gravity cable
 and check each wire against the board's +, −, A marks.
 
-### 1.5 Mains side (230 V — get this checked by a competent person)
+### 1.5 Heater pads (12 V DC, own 10 A supply)
 
 ```
-Mains L ──► thermal cut-off ──► Relay 1 terminal (COM) ── Relay 1 (NO) ──► Heater L
-                                       ▲
-                        SEN0211 clamp around this ONE live wire
-Mains N ─────────────────────────────────────────────────────────────────► Heater N
-Mains PE (earth) ────────────────────────────────────────────────────────► Heater PE / metal box
+Heater PSU 12V+ ──► fuse (sized to the heater wire, e.g. 10 A blade) ──► thermal cut-off (DC-rated)
+                ──► Relay 1 COM ── Relay 1 NO ──► heater pad(s) +
+Heater PSU 0V  ─────────────────────────────────────────────────────► heater pad(s) −
+(more pads or zones: Relay 2/3 in the same pattern; relay 4 spare)
 
-Relay 2 (and 3, 4): same pattern for the lamp or other loads.
+SEN0211 clamp ──► around the LIVE wire only of the heater PSU's MAINS lead
+                  (reads the PSU's AC input current, so it shows whether the heaters are drawing power)
 ```
 
-The relay terminals are the included HT3.96-4P screw plugs. Each channel is one normally-open contact with
-2 pins per side. **Find the pairs with a continuity tester before wiring mains.**
-Mains joins: WAGO 221-413/415 (rated 450 V / 32 A).
+- The relays are rated 28 V DC / 10 A. Keep each channel at **≤ 8 A**; split pads across two relays if the total is more.
+- The HT3.96 screw plugs take about 1.5 mm² wire. Use wire rated for the heater current from PSU → relay → pads.
+- Clamping the mains lead needs the live conductor on its own. If the PSU has screw terminals, clamp the L wire there.
+  If it has a moulded cable, use a plug-in "AC line splitter" (sold for clamp meters) rather than cutting the cable.
+- The SEN0211 only measures **AC**, so it cannot go on the 12 V heater wires.
+- Find the relay COM/NO pin pairs with a continuity tester before wiring.
 
 ### 1.6 Every connection checked
 
 | # | From → To | Method | Engineering check |
 |---|---|---|---|
-| B1 | Mains → 12 V 10 A PSU (already owned) | Plug | ✅ Approved, enclosed supply. Its mains terminals must be covered |
-| B1b | PSU 12V+ → **4 A inline blade fuse** → W1 | Fuse-holder leads in WAGO 221-412 (or the PSU's screw terminal) | ✅ **Required.** A 10 A supply can melt 24–26 AWG fan and pigtail wires before it trips. Normal load ≈ 2.1 A, start-up surge (all fans 100 % at boot) ≈ 2.8 A, so 4 A won't nuisance-blow |
-| B2 | Fuse → W1, PSU 0V → W2 | WAGO 221-415 | ✅ Budget: 4 RS120 × 0.4 A (rated maximum) = 1.6 A + DFR0884 ≈ 0.5 A = 2.1 A, well under 10 A |
-| B3 | W1/W2 → DFR0884 red/black | WAGO | ✅ Input 12 V is inside its 12–24 V range; it has reverse-polarity protection |
-| B4 | DFR0884 USB-A → AtomS3 USB-C | USB-A→C cable | ✅ 5 V. The AtomS3's own 1 A fuse limits the 5 V side. Peak ≈ 0.75 A (Wi-Fi + 4 relay coils) |
+| B1 | Fan PSU 12 V 1.42 A (own) → W1 / W2 | WAGO 221-415 (cut DC lead) | ⚠ Load: 3 × RS120 at 0.4 A **rated maximum** = 1.2 A + 40 mm fan (~0.05–0.15 A) ≈ 1.3 A of 1.42 A. Real running current is usually well below the rating, but **measure it** (§1.7). If the supply cuts out when all fans start at 100 %, use a 12 V 2 A supply instead. No extra fuse needed: a 1.42 A supply can't overheat the wiring |
+| B1b | Heater PSU 12V+ → fuse → thermal cut-off → relay → pads | Screw plugs / WAGO | ✅ **Fuse required** here: a 10 A supply can overheat thin wire. Size the fuse to the heater wire. Thermal cut-off DC-rated above the heater current |
+| B4 | Spare USB adapter → AtomS3 USB-C | USB cable | ✅ 5 V. Adapter should be **≥ 1 A**: peak ≈ 0.75 A (Wi-Fi + 4 relay coils), limited by the Atom's own 1 A fuse |
 | B5 | AtomS3 on A130 | Plug | ✅ A130 lists AtomS3-Lite as supported. Port A = G38/G39, B = G7/G8, C = G5/G6. **Confirmed:** M5Stack's own A130 example photo shows a unit plugged into the Atom's own Grove port (bottom end, next to USB-C) while seated |
 | B6 | AtomS3 Grove → HUB | HUB's Grove cable | ✅ I2C SDA=G2, SCL=G1. HUB is passive |
 | B7 | HUB → 4Relay | Relay's Grove cable | ✅ 0x26. STM32 I2C pins are 5 V tolerant. Relay coils on 5 V |
@@ -176,16 +170,16 @@ Mains joins: WAGO 221-413/415 (rated 450 V / 32 A).
 | B13 | Grove-side red stub, Port A/B/C red → W5 | WAGO 221-415 | ✅ All the same 5 V net, parked so nothing bare touches anything. **Never join W5 to W1 (12 V)** |
 | B14 | G7 / G5 → BAT85 → pigtail PWM | 2× 221-412 per channel | ✅ ESP32 LOW → diode pulls fan PWM to ~0.3 V (fan reads LOW). ESP32 HIGH → diode blocks, fan's own pull-up (≤ 5.25 V) makes HIGH. No voltage above 3.3 V reaches the ESP32. Diode rated 30 V, leakage 2 µA, ~10 pF (fine at 25 kHz). Worst case sink current: 2 daisy-chained fans × 5 mA (Intel 4-pin spec maximum) = 10 mA, well within the ESP32's sink rating; fan then sees ≈ 0.5–0.6 V, under its 0.8 V LOW threshold. If the controller is off, fans run at 100 % — fails safe |
 | B15 | G8 / G39 → pigtail TACH | 221-412 | ✅ Fan tach is open-collector; ESP32 internal pull-up to 3.3 V. A daisy-chain reports one fan's speed per channel. **Check first** (§1.7 step 3) |
-| B16 | Port B black → W2 | WAGO | ✅ Return path for the PWM/tach signals. Grounds are already common through the DFR0884 (non-isolated) |
-| B17 | Pigtail +12 V / GND → W1 / W2 | WAGO | ✅ Fans powered directly from the PSU. 2 fans × 0.4 A = 0.8 A through each pigtail and through fan 1's daisy-chain plug: fine for 4-pin fan connectors |
+| B16 | Port B black → W2 | WAGO | ✅ **Essential now:** the Atom (USB adapter) and the fans (fan PSU) are on separate supplies, and this wire is the only common 0 V for the PWM/tach signals. Safe to join: both supplies have isolated (SELV) outputs |
+| B17 | Pigtail +12 V / GND → W1 / W2 | WAGO | ✅ Fans powered directly from the fan PSU. ≤ 0.8 A through each pigtail and daisy-chain plug: fine for 4-pin fan connectors. The 40 mm fan plugs into RS120 #3's daisy-chain plug: if it's a 4-pin fan it's speed-controlled with ch 2; a 3-pin fan fits too but runs at full speed |
 | B17b | 0 % PWM | Firmware | ✅ RS120 has a **Zero RPM mode**: fans stop at low duty, so no relay is needed to switch them off |
 | B18 | G6 → SEN0211 signal | 221-412 | ✅ G6 is ADC1 (works with Wi-Fi on). Board powered at 3.3 V, so its output can't exceed 3.3 V |
 | B19 | Port A/C black + SEN0211 GND → W4 | 221-413 | ✅ |
-| B20 | Relay contacts → mains loads | Screw plugs | ✅ 10 A / 250 V AC. Fuse each load. Thermal cut-off in series with the heater. Plastic enclosure, mains kept away from low voltage |
-| B21 | SEN0211 clamp → one live conductor | Clip-on | ✅ Single conductor only (clamping a whole cable reads ~0). Range 0–20 A |
+| B20 | Relay contacts → 12 V heater pads | Screw plugs | ✅ 28 V DC / 10 A contacts; ≤ 8 A per channel. Fuse + DC thermal cut-off in series (§1.5) |
+| B21 | SEN0211 clamp → live wire of the heater PSU's mains lead | Clip-on | ✅ AC only, single conductor only. ~100 W of heat ≈ 0.5 A AC, which is easy to see as on/off. It is coarse for exact power, since its range is 0–20 A |
 
-**WAGO count (Biltong low voltage):** 3× 221-415 (W1, W2, W5), 2× 221-413 (W3, W4), 8× 221-412 (W6–W12 + fuse holder) — matches the basket (10/2/3).
-**Mains joins are extra:** about 4 per load (L to thermal cut-off, cut-off to relay, N, PE). Buy 221-412/413 locally for these.
+**WAGO count (Biltong low voltage):** 3× 221-415 (W1, W2, W5), 2× 221-413 (W3, W4), 7× 221-412 (W6–W12) — the basket (10/2/3) covers it.
+**Heater joins are extra** (fuse holder, thermal cut-off, pad wires): use 221-412/413 bought locally, rated 32 A.
 
 **Thin wires in WAGOs:** Grove, Qwiic and diode legs are at or below the 0.14–0.2 mm² minimum.
 Strip **22 mm**, fold the bare end back on itself so it's doubled to 11 mm, insert fully, then tug-test.
@@ -194,7 +188,9 @@ Diode legs: bend the last 11 mm back onto itself the same way.
 ### 1.7 Bring-up order (do it in this order)
 
 1. **Relay contacts:** with nothing powered, use a continuity tester to find the COM/NO pin pairs on each HT3.96 terminal.
-2. **12 V only:** PSU → W1/W2 → pigtails with fans. Fans should spin at full speed (PWM floating = 100 %).
+2. **Fan supply only:** fan PSU → W1/W2 → pigtails with all 4 fans. Fans should spin at full speed (PWM floating = 100 %).
+   **Measure the total current** with a meter in series (or a clamp meter on W1's lead): it must be comfortably under 1.42 A.
+   Switch the supply off and on a few times. If the fans stutter or the supply cuts out at start-up, use a 12 V 2 A supply.
 3. **Fan signal check, before connecting to the Atom:** with fans running, measure each pigtail's
    - PWM wire to GND: expect **3.3–5.25 V**.
    - TACH wire to GND: expect it to float near 0 V. If it sits at **5 V or 12 V**, that fan has its own pull-up. **Don't connect it to the ESP32**; tell me.
