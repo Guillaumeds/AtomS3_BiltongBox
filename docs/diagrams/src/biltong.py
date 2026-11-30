@@ -3,7 +3,7 @@ from lib import SVG,C,render
 W,H=1900,1990
 s=SVG(W,H)
 s.text(30,40,'BILTONG BOX — wiring diagram (no soldering: plugs, screw terminals, WAGO lever connectors)',24,weight='bold')
-s.text(30,66,'Grey thick lines = plug-in cables. Thin coloured lines = single wires. Orange boxes W# = WAGO 221 lever connectors from your Amazon pack (strip 11 mm; thin wires: strip 22 mm and fold back).',14,color='#444')
+s.text(30,66,'Grey thick lines = plug-in cables. Thin coloured lines = single wires. Orange boxes: W1/W2 = WAGO 221-415 (power); the others = 3M Scotchlok UY2 gel connectors (signals).',14,color='#444')
 
 # ---------------- PANEL 1
 s.panel(20,100,1860,640,'1 · POWER + FANS')
@@ -45,27 +45,26 @@ s.wire([(386,316),(1394,316),(1394,p2['gnd']),(1500,p2['gnd'])],C['gnd'],label='
 # Port B black -> W2
 s.wire([(1066,574),(1090,574),(1090,700),(280,700),(280,325),(300,325)],C['gnd'],label='Port B black → W2 (ONLY link Atom 0 V ↔ fan 0 V — required)',lpos=(300,694))
 # PWM ch1: G7
-s.wago(1140,370,'W6','221-412'); s.diode(1236,387); s.wago(1300,370,'W7','221-412')
+s.wago(1140,370,'W6','UY2'); s.diode(1236,387); s.wago(1300,370,'W7','UY2')
 s.wire([(1066,566),(1112,566),(1112,387),(1140,387)],C['sig'],label='G7 PWM',lpos=(1040,470))
 s.wire([(1226,387),(1236,387)],C['sig']); s.wire([(1282,387),(1300,387)],C['sig'])
 s.wire([(1386,387),(1450,387),(1450,p1['pwm']),(1500,p1['pwm'])],C['sig'])
 # TACH ch1: G8
-s.wago(1300,420,'W8','221-412')
+s.wago(1300,420,'W8','UY2')
 s.wire([(1066,578),(1124,578),(1124,437),(1300,437)],C['tach'],label='G8 TACH',lpos=(1170,432))
 s.wire([(1386,437),(1462,437),(1462,p1['tach']),(1500,p1['tach'])],C['tach'])
 # PWM ch2: G5
-s.wago(1140,590,'W9','221-412'); s.diode(1236,607); s.wago(1300,590,'W10','221-412')
+s.wago(1140,590,'W9','UY2'); s.diode(1236,607); s.wago(1300,590,'W10','UY2')
 s.wire([(1066,606),(1140,607)],C['sig'],label='G5 PWM',lpos=(1030,650))
 s.wire([(1226,607),(1236,607)],C['sig']); s.wire([(1282,607),(1300,607)],C['sig'])
 s.wire([(1386,607),(1474,607),(1474,p2['pwm']),(1500,p2['pwm'])],C['sig'])
 # TACH ch2: G39
-s.wago(1300,640,'W11','221-412')
+s.wago(1300,640,'W11','UY2')
 s.wire([(1066,526),(1100,526),(1100,657),(1300,657)],C['tach'],label='G39 TACH',lpos=(1160,672))
 s.wire([(1386,657),(1486,657),(1486,p2['tach']),(1500,p2['tach'])],C['tach'])
 s.text(1240,362,'diode stripe toward ESP32',11,'middle',color='#444',italic=True)
 s.text(1585,575,'pigtail = 4-pin fan extension cable, cut;\nkeep the end the fan plugs into',11,'middle',color='#444',italic=True)
-s.wago(470,555,'W5  5V park','221-415',w=130)
-s.text(330,606,'Port A, B, C red + 4528 short red stub (all the same 5 V).\nConnect NOTHING else. Port A black, Port C black,\nPort C white (G6): one 221-412 each as an end cap.',12,color='#a35a00')
+s.text(330,580,'Unused wires: Port A/B/C red 5 V, 4528 short red stub,\nPort A black, Port C black, Port C white (G6):\ncut each short and wrap the end in tape. Connect NOTHING else.',12,color='#a35a00')
 
 # ---------------- PANEL 2
 y0=790
@@ -78,10 +77,10 @@ s.box(700,y0+36,300,90,'4Relay Unit U097','I2C 0x26 · relays → Panel 3',fill=
 s.cable([(570,y0+70),(700,y0+70)],"Grove (relay's)",(584,y0+60))
 s.box(1060,y0+170,240,110,'PCA9548 mux','I2C 0x70\nVlogic switch = 3V',fill='#f3e8ff')
 s.cable([(480,y0+120),(480,y0+225),(1060,y0+225)],'Adafruit 4528 Grove → QT (its RED wire is cut)',(560,y0+215))
-s.wago(700,y0+300,'W3  3.3 V','221-412',w=110)
+s.wago(700,y0+300,'W3  3.3 V','UY2',w=110)
 s.wire([(290,y0+140),(340,y0+140),(340,y0+317),(700,y0+317)],C['v33'],label='Port A yellow G38 (driven HIGH = 3.3 V)',lpos=(360,y0+336))
 s.wire([(810,y0+317),(860,y0+317),(860,y0+232)],C['v33'],label='4528 red, mux side',lpos=(868,y0+290))
-s.text(510,y0+266,'4528 red, Grove side (short stub) → W5',12,color=C['v5'],weight='bold')
+s.text(510,y0+266,'4528 red, Grove side (short stub) → cut + tape',12,color=C['v5'],weight='bold')
 sens=[('SHT41 #1','PRT-17257 500 mm',y0+40),('SHT41 #2','PRT-17257 500 mm',y0+120),('SHT41 #3','Adafruit 5385 400 mm',y0+200)]
 for i,(nm,cab,y) in enumerate(sens):
     s.box(1560,y,150,60,nm,'0x44',fill='#e6f4ea')
@@ -122,11 +121,11 @@ for i,(n,c) in enumerate(lg):
     x=40+(i%3)*190; y=y0+40+(i//3)*28
     s.add(f'<line x1="{x}" y1="{y}" x2="{x+40}" y2="{y}" stroke="{c}" stroke-width="5"/>'); s.text(x+48,y+5,n,13)
 s.cable([(40,y0+130),(80,y0+130)]); s.text(88,y0+135,'plug-in cable (Grove / Qwiic / USB)',13)
-s.text(40,y0+170,'WAGO list (Amazon pack: 20× 2-way, 15× 3-way, 5× 5-way)',14,weight='bold')
-s.text(40,y0+192,'5-way: W1 (fan PSU +12V, DFR0884 red, pigtail 1+2 +12V) · W2 (fan PSU 0V, DFR0884 black,\n    pigtail 1+2 GND, Port B black) · W5 (4 parked 5 V reds)\n2-way: W3 (G38 + 4528 mux red), W6/W7 + W9/W10 (diode legs), W8, W11 (tach), 3 end caps\n3-way: spare, for any mains join. All slots of one WAGO are joined: one WAGO per joint.',12)
+s.text(40,y0+170,'JOINTS (no soldering)',14,weight='bold')
+s.text(40,y0+192,'WAGO 221-415 (Mouser, 3): W1 (fan PSU +12V, DFR0884 red, pigtail 1+2 +12V) ·\n    W2 (fan PSU 0V, DFR0884 black, pigtail 1+2 GND, Port B black) · 1 spare\n3M Scotchlok UY2 (7): W3 (G38 + 4528 mux red), W6/W7 + W9/W10 (diode legs), W8, W11 (tach)\nUnused wire ends: cut short + tape. All slots of one WAGO are joined: one per joint.',12)
 s.text(650,y0+40,'NOTES',14,weight='bold')
 s.text(650,y0+250,'PORT TABLE (each port = one A034-C Grove cable cut in half)',14,weight='bold')
-s.text(650,y0+272,'Port A (red socket):   yellow G38 → W3 (3.3 V feed)  ·  white G39 → W11 (tach ch 2)  ·  red 5 V → W5  ·  black → cap\nPort B (black socket): yellow G7 → W6 (PWM ch 1)     ·  white G8 → W8 (tach ch 1)    ·  red 5 V → W5  ·  black → W2 (common 0 V)\nPort C (blue socket):  yellow G5 → W9 (PWM ch 2)     ·  white G6 → cap (spare)    ·  red 5 V → W5  ·  black → cap\nAtom own Grove (bottom end): plug-in cable to the HUB (I2C: G2 SDA, G1 SCL)',13)
+s.text(650,y0+272,'Port A (red socket):   yellow G38 → W3 (3.3 V feed)  ·  white G39 → W11 (tach ch 2)  ·  red 5 V → tape  ·  black → cap\nPort B (black socket): yellow G7 → W6 (PWM ch 1)     ·  white G8 → W8 (tach ch 1)    ·  red 5 V → tape  ·  black → W2 (common 0 V)\nPort C (blue socket):  yellow G5 → W9 (PWM ch 2)     ·  white G6 → cap (spare)    ·  red 5 V → tape  ·  black → cap\nAtom own Grove (bottom end): plug-in cable to the HUB (I2C: G2 SDA, G1 SCL)',13)
 s.text(650,y0+62,'1. FAN SUPPLY TOO SMALL with the DFR0884 on it: 3 × RS120 (0.4 A max) + 40 mm (~0.1 A) + DFR0884 (~0.4 A)\n    ≈ 1.7 A > 1.42 A. Use a 12 V ≥ 2.5 A supply for fans + Atom, or power the Atom from a USB adapter instead.\n    (The heater PSU can\'t power the Atom: its mains side is switched off by the relay.)\n2. Nothing above 3.3 V reaches an ESP32 pin: I2C pull-ups at 3.3 V (G38), fan PWM through diodes, tach open-collector.\n3. Heater PSU inrush: check its datasheet. If > 16 A (relay peak rating), fit the NTC. Switch the heater no more often than every few minutes.\n4. Bring-up: measure fan PWM (3.3–5.25 V) and TACH (must NOT sit at 5/12 V) before connecting to the Atom. Relay pairs by continuity first.\n5. Firmware: G38 HIGH before I2C · I2C 100 kHz · PWM 25 kHz on G7/G5 · tach counters on G8/G39 · relays 0x26 · mux 0x70 · SHT41 0x44.',12)
 open(sys.argv[2]+'.svg','w').write(s.svg())
 render(s.svg(),sys.argv[2]+'.png',W,H)

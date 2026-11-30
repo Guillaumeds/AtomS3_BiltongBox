@@ -17,9 +17,9 @@ in a WAGO lever connector (written **W#** below).
 | 2 | A130 Atomic Port ABC base | 1 | ✅ Keep | Biltong Box: turns the AtomS3 header into 3 Grove ports |
 | 3 | A034-C Grove cable 50 cm | 2 | ✅ Keep | Cut in half → 4 pigtails (3 needed + 1 spare) |
 | 4 | BAT85S-TAP diode | 4 | ✅ Keep | 2 needed (fan PWM) + 2 spare. Vishay has issued an end-of-life notice, but it's in stock |
-| 5 | WAGO 221-412 (2-way) | 10 | ❌ **Remove** | Bought on Amazon (pack: 20× 2-way, 15× 3-way, 5× 5-way) |
-| 6 | WAGO 221-413 (3-way) | 2 | ❌ **Remove** | Bought on Amazon |
-| 7 | WAGO 221-415 (5-way) | 3 | ❌ **Remove** | Bought on Amazon |
+| 5 | WAGO 221-412 (2-way) | 10 | ❌ **Remove** | Not shipped to EU consumers; signal joints use 3M Scotchlok UY2 instead |
+| 6 | WAGO 221-413 (3-way) | 2 | ❌ **Remove** | Not shipped to EU consumers; not needed |
+| 7 | WAGO 221-415 (5-way) | 3 | ✅ Keep | W1 (12V+), W2 (0 V), 1 spare |
 | 8 | DFR0884 12 V→5 V USB buck | 1 | ✅ Keep | Powers the Biltong AtomS3 from the fan supply (W1/W2) → USB-A→USB-C cable. ⚠ Fan supply must then be ≥ 2.5 A (B1) |
 | 9 | Adafruit 4210 QT cable 100 mm | 3 | ➖ Optional | You already own 5× SparkFun PRT-17257 (500 mm), which is enough |
 | 10 | Adafruit 5385 QT cable 400 mm | 2 | ➖ Optional | Same reason |
@@ -38,6 +38,7 @@ Removing #1, #9, #10 and #12 saves about **€57.37**; adding #13 costs about �
 |---|---|---|---|
 | Biltong | 2× **4-pin PWM fan extension cable** (male ↔ female) | Amazon / PC shop | The Corsair RS120 fans daisy-chain themselves, so **no splitters**. Cut each extension; keep the half whose connector the fan plugs into (the pin end) as a pigtail |
 | Biltong | **USB-A → USB-C cable** | Any | DFR0884 → AtomS3 |
+| Biltong | **3M Scotchlok UY2** gel-filled connectors (pack, ≥ 7 needed) | Amazon / electrical shop | Signal joints W3, W6–W11 |
 | Biltong | **12 V ≥ 2.5 A supply** for fans + DFR0884 (replaces the 1.42 A one) | Any | 1.42 A is too small once the Atom is on it |
 | Biltong | **Thermal cut-off**, DC-rated above the heater current (e.g. 70 °C bimetal), + **inline blade-fuse holder** for the heater circuit | Electrical / car-parts shop | Hardware safety. If the firmware hangs, the relay stays latched ON |
 | EV (PowerHub only — not needed) | **M5Stack A146-B PwrCAN cable** (2 × 50 cm, XT30(2+2) female) | Mouser 170-A146-B | Mates with the PowerHub CAN connector. Red = V, Black = GND, White = CAN-L, Green = CAN-H |
@@ -123,10 +124,9 @@ every board has its own 3.3 V regulator; G38 only sets the I2C pull-up level to 
 
 ```
 Adafruit 4528 cable: cut ONLY the red wire, about 3 cm from the Grove end.
-   long red end (goes to mux)  ──► W3 (221-412) ◄── Port A yellow G38
-   short red end (Grove 5 V)   ──► W5 (5V park)   ← never connect it to anything else
-Port A red 5V, Port C red 5V ──► W5 (5V park)
-Port A black, Port C black, Port C white (G6, spare) ──► capped, one WAGO 221-412 each
+   long red end (goes to mux)  ──► W3 (Scotchlok UY2) ◄── Port A yellow G38
+   short red end (Grove 5 V)   ──► cut short and taped   ← never connect it to anything else
+Port A/B/C red 5V, Port A black, Port C black, Port C white (G6, spare) ──► each cut short and taped
 ```
 
 The SEN0211 current clamp is **not** part of this build: it's in use on the oil-tank monitor.
@@ -167,18 +167,18 @@ Heater PSU 0V   ─────────────────────�
 | B9 | Mux Vlogic switch → "3V" | Switch | ✅ Downstream ports at ~3.2 V |
 | B10 | Mux ports 0–3 → SHT41 #1–#4 | QT cables | ✅ One 0x44 per port, no conflicts. SHT41 pull-ups go to ~3.2 V |
 | B11 | Far SHT41 via Qwiic Adapter | 2× 500 mm | ✅ ~1 m with 10 kΩ pull-ups. OK at 100 kHz; drop to 50 kHz if reads fail |
-| B12 | G38 → W3 → mux V+ | WAGO 221-412 | ✅ Load a few mA, within GPIO limits. Use the strongest drive setting. About 100 µF of board capacitors charge in a few ms at switch-on (brief, self-limited). Turn G38 on at boot **before** starting I2C |
-| B13 | Grove-side red stub, Port A/B/C red → W5 | WAGO 221-415 | ✅ All the same 5 V net, parked so nothing bare touches anything. **Never join W5 to W1 (12 V)** |
+| B12 | G38 → W3 → mux V+ | Scotchlok UY2 | ✅ Load a few mA, within GPIO limits. Use the strongest drive setting. About 100 µF of board capacitors charge in a few ms at switch-on (brief, self-limited). Turn G38 on at boot **before** starting I2C |
+| B13 | Grove-side red stub, Port A/B/C red | Cut short + tape | ✅ Unused 5 V ends insulated individually. **Never join them to W1 (12 V)** |
 | B14 | G7 / G5 → BAT85 → pigtail PWM | 2× 221-412 per channel | ✅ ESP32 LOW → diode pulls fan PWM to ~0.3 V (fan reads LOW). ESP32 HIGH → diode blocks, fan's own pull-up (≤ 5.25 V) makes HIGH. No voltage above 3.3 V reaches the ESP32. Diode rated 30 V, leakage 2 µA, ~10 pF (fine at 25 kHz). Worst case sink current: 2 daisy-chained fans × 5 mA (Intel 4-pin spec maximum) = 10 mA, well within the ESP32's sink rating; fan then sees ≈ 0.5–0.6 V, under its 0.8 V LOW threshold. If the controller is off, fans run at 100 % — fails safe |
 | B15 | G8 / G39 → pigtail TACH | 221-412 | ✅ Fan tach is open-collector; ESP32 internal pull-up to 3.3 V. A daisy-chain reports one fan's speed per channel. **Check first** (§1.7 step 3) |
 | B16 | Port B black → W2 | WAGO | ✅ **Essential now:** the Atom (USB adapter) and the fans (fan PSU) are on separate supplies, and this wire is the only common 0 V for the PWM/tach signals. Safe to join: both supplies have isolated (SELV) outputs |
 | B17 | Pigtail +12 V / GND → W1 / W2 | WAGO | ✅ Fans powered directly from the fan PSU. ≤ 0.8 A through each pigtail and daisy-chain plug: fine for 4-pin fan connectors. The 40 mm fan plugs into RS120 #3's daisy-chain plug: if it's a 4-pin fan it's speed-controlled with ch 2; a 3-pin fan fits too but runs at full speed |
 | B17b | 0 % PWM | Firmware | ✅ RS120 has a **Zero RPM mode**: fans stop at low duty, so no relay is needed to switch them off |
-| B19 | Unused Port A/C black, Port C white (G6) | WAGO caps | ✅ Nothing bare left loose |
+| B19 | Unused Port A/C black, Port C white (G6) | Cut short + tape | ✅ Nothing bare left loose |
 | B20 | Relay 1 → heater PSU mains L | Screw plugs | ✅ ~0.6 A AC continuous. ⚠ PSU inrush can exceed the relay's 16 A peak: check the datasheet, add an NTC limiter if needed (§1.5) |
 | B21 | 12 V heater line: fuse 15 A → thermal cut-off ≥ 15 A → pads | WAGO / screw | ✅ Cut-off is the hardware backstop if a relay welds or the firmware hangs. Heater on/off is confirmed by the SHT41 temperatures rising |
 
-**WAGOs (Biltong, from the Amazon pack):** 5-way: W1 (12V+), W2 (0 V), W5 (4 parked 5 V reds). 2-way: W3 (G38 + 4528 mux-side red), W6/W7 and W9/W10 (diode legs), W8 and W11 (tach), plus one end cap each on Port A black, Port C black and Port C white. 3-way: spare, for any mains join. Uses 3 of 5 five-way and 10 of 20 two-way.
+**Joints (Biltong):** W1 (12V+) and W2 (0 V) = WAGO 221-415 from the Mouser basket (they carry ~1.7 A; one spare). W3, W6/W7, W9/W10 and W8/W11 = **3M Scotchlok UY2** gel-filled connectors (7; push wires in, squeeze with pliers; fit 19–26 AWG including diode legs; seal out humidity). Unused wire ends (4× red 5 V, Port A/C black, Port C white) = cut short and wrapped in tape, no connector. Twist-and-tape is **not** used for joints: thin wires loosen and corrode in a warm, humid box.
 **Heater joins are extra** (fuse holder, thermal cut-off, pad wires): use 221-412/413 bought locally, rated 32 A.
 
 **Thin wires in WAGOs:** Grove, Qwiic and diode legs are at or below the 0.14–0.2 mm² minimum.
