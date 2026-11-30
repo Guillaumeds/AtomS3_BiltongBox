@@ -11,7 +11,7 @@ in a WAGO lever connector (written **W#** below).
 
 | # | Item | Qty in cart | Verdict | Why |
 |---|---|---|---|---|
-| 1 | A103 Atomic CANBus base | 1 | ❌ **Remove** | EV logger moved to CoreS3-SE + U085 (§2.00) |
+| 1 | A103 Atomic CANBus base | 1 | ✅ **Keep / re-add** | Car-CAN node: spare AtomS3-Lite #3 on the A103 (§2.00). Isolated, no termination |
 | 2 | A130 Atomic Port ABC base | 1 | ✅ Keep | Biltong Box: turns the AtomS3 header into 3 Grove ports |
 | 3 | A034-C Grove cable 50 cm | 2 | ✅ Keep | Cut in half → 4 pigtails (3 needed + 1 spare) |
 | 4 | BAT85S-TAP diode | 4 | ✅ Keep | 2 needed (fan PWM) + 2 spare. Vishay has issued an end-of-life notice, but it's in stock |
@@ -22,7 +22,9 @@ in a WAGO lever connector (written **W#** below).
 | 9 | Adafruit 4210 QT cable 100 mm | 3 | ➖ Optional | You already own 5× SparkFun PRT-17257 (500 mm), which is enough |
 | 10 | Adafruit 5385 QT cable 400 mm | 2 | ➖ Optional | Same reason |
 | 11 | U085 Unit CAN | 1 | ✅ **Keep** | EV logger CAN interface, Grove Port B of the CoreS3-SE. Isolated CA-IS3050G |
-| 13 | **K128-SE CoreS3-SE** | 1 | ✅ **Add** | EV logger controller: microSD (≤ 16 GB), 16 MB flash, screen, 3 Grove ports. End-of-life but in stock; the full CoreS3 (K128) is a drop-in replacement |
+| 14 | SparkFun CAB-10087 OBD-II → DB9 | 1 | ❌ **Remove** | Only wires OBD pins 4/5/6/14/16. The Leaf's EV-CAN is on pins 12/13 |
+| 15 | Industrial microSD 16 GB (e.g. SanDisk 467-SDSDQAF3-016G-I, −25…+85 °C; check stock) | 1 | ✅ **Add** | Survives a hot car; ≤ 16 GB is the CoreS3-SE limit |
+| 13 | **K128-SE CoreS3-SE** | 1 | ✅ Keep | EV logger controller: microSD (≤ 16 GB), 16 MB flash, screen, 3 Grove ports. End-of-life but in stock; the full CoreS3 (K128) is a drop-in replacement |
 | 12 | K148 PowerHub Kit (with battery) | 1 | ❌ **Remove** | A spare AtomS3-Lite + the vLinker over Bluetooth does the same job (§2.00). No Li-ion battery in a hot car |
 
 Removing #1, #9, #10 and #12 saves about **€57.37**; adding #13 costs about €35.
@@ -35,10 +37,8 @@ Removing #1, #9, #10 and #12 saves about **€57.37**; adding #13 costs about �
 | Biltong | USB cable for your spare USB adapter → AtomS3 USB-C | Own | Adapter ≥ 1 A |
 | Biltong | **Thermal cut-off**, DC-rated above the heater current (e.g. 70 °C bimetal), + **inline blade-fuse holder** for the heater circuit | Electrical / car-parts shop | Hardware safety. If the firmware hangs, the relay stays latched ON |
 | EV (PowerHub only — not needed) | **M5Stack A146-B PwrCAN cable** (2 × 50 cm, XT30(2+2) female) | Mouser 170-A146-B | Mates with the PowerHub CAN connector. Red = V, Black = GND, White = CAN-L, Green = CAN-H |
-| EV | **SparkFun CAB-10087 OBD-II → DB9 cable** | Mouser (SparkFun) | Plugs into the car |
-| EV | **DB9 male → screw-terminal adapter** | Amazon | Makes the DB9 end screw-terminal, so nothing to solder or cap |
-| EV | **USB-C car charger** for the 12 V socket (≥ 1 A) + USB-C cable | Any | Powers the CoreS3-SE logger |
-| EV | **microSD card, 16 GB or smaller** (industrial / high-endurance type, FAT32) | Any | CoreS3-SE supports up to 16 GB. Endurance cards survive constant writing and car temperatures better |
+| EV | **16-pin OBD2 male → open-wire pigtail, 1.5 m, all 16 pins wired** | Amazon / eBay | Reaches both Leaf buses (EV-CAN 12/13, Car-CAN 6/14). Not on Mouser |
+| EV | **Dual-port USB car charger** for the 12 V socket (≥ 1 A per port) + 2 USB-C cables | Any | Powers the CoreS3-SE and the AtomS3 Car-CAN node |
 
 ---
 
@@ -111,46 +111,43 @@ Pigtail 1 & 2  +12 V (pin 2) ── W1 (12V+)
 Pigtail 1 & 2  GND   (pin 1) ── W2 (GND)
 ```
 
-### 1.4 3.3 V feed for the sensors + AC current sensor (Port A yellow, Port C white)
+### 1.4 3.3 V feed for the sensors (Port A yellow)
 
 The AtomS3's 3V3 pin is covered by the base. GPIO **G38 is driven HIGH** and used as a
-3.3 V supply. The whole sensor branch draws < 10 mA.
+3.3 V supply for the mux and the four SHT41 boards (a few mA in total). **No buck converter is needed:**
+every board has its own 3.3 V regulator; G38 only sets the I2C pull-up level to 3.3 V instead of 5 V.
 
 ```
 Adafruit 4528 cable: cut ONLY the red wire, about 3 cm from the Grove end.
-   long red end (goes to mux)  ──┐
-   short red end (Grove 5 V)   ──┼─► W5 (5V park)   ← never connect it to anything else
-                                 │
-Port A yellow G38 ───────────────┴─► W3 (3.3 V node, 3-way) ◄── SEN0211 board VCC (+)
-
-Port C white G6 (analog in) ─────► W12 ◄── SEN0211 board signal (A)
-Port C black GND ──┐
-Port A black GND ──┼─► W4 (sensor GND, 3-way)
-SEN0211 GND (−) ───┘
+   long red end (goes to mux)  ──► W3 (221-412) ◄── Port A yellow G38
+   short red end (Grove 5 V)   ──► W5 (5V park)   ← never connect it to anything else
 Port A red 5V, Port C red 5V ──► W5 (5V park)
+Port A black, Port C black, Port C white (G6, spare) ──► capped, one WAGO 221-412 each
 ```
 
-SEN0211: plug the clamp probe's 3.5 mm jack into the board. Cut the far end of the board's Gravity cable
-and check each wire against the board's +, −, A marks.
+The SEN0211 current clamp is **not** part of this build: it's in use on the oil-tank monitor.
 
-### 1.5 Heater pads (12 V DC, own 10 A supply)
+### 1.5 Heater pads (12 V 10 A, supply switched on its 230 V side)
 
 ```
-Heater PSU 12V+ ──► fuse (sized to the heater wire, e.g. 10 A blade) ──► thermal cut-off (DC-rated)
-                ──► Relay 1 COM ── Relay 1 NO ──► heater pad(s) +
-Heater PSU 0V  ─────────────────────────────────────────────────────► heater pad(s) −
-(more pads or zones: Relay 2/3 in the same pattern; relay 4 spare)
-
-SEN0211 clamp ──► around the LIVE wire only of the heater PSU's MAINS lead
-                  (reads the PSU's AC input current, so it shows whether the heaters are drawing power)
+Mains L ──► Relay 1 COM … NO ──► heater PSU L      (relay switches the PSU on/off)
+Mains N ───────────────────────► heater PSU N
+Mains PE ──────────────────────► heater PSU PE (earth)
+Heater PSU 12V+ ──► 15 A fuse ──► thermal cut-off (≥ 15 A, e.g. KSD301 16 A, 70 °C N/C) ──► heater pads +
+Heater PSU 0V   ─────────────────────────────────────────────────────────────────────► heater pads −
 ```
 
-- The relays are rated 28 V DC / 10 A. Keep each channel at **≤ 8 A**; split pads across two relays if the total is more.
-- The HT3.96 screw plugs take about 1.5 mm² wire. Use wire rated for the heater current from PSU → relay → pads.
-- Clamping the mains lead needs the live conductor on its own. If the PSU has screw terminals, clamp the L wire there.
-  If it has a moulded cable, use a plug-in "AC line splitter" (sold for clamp meters) rather than cutting the cable.
-- The SEN0211 only measures **AC**, so it cannot go on the 12 V heater wires.
-- Find the relay COM/NO pin pairs with a continuity tester before wiring.
+- **Relay load:** the PSU's mains input is only ~0.6 A AC at 120 W, well inside 250 V / 10 A.
+- ⚠ **Inrush:** a switch-mode PSU draws a short current spike (often 30–60 A for under 1 ms) each time
+  it's switched on. That's above the relay's 16 A instantaneous rating, and over many cycles it can weld the contacts shut,
+  leaving the heater stuck ON. Check the PSU datasheet's "inrush / cold start current". If it's over ~16 A, fit an
+  **NTC inrush limiter** (e.g. 5 Ω, ≥ 3 A) in series with the relay's mains output, joined with WAGOs. Keep switching
+  infrequent (firmware minimum on/off time of a few minutes, which also suits a slow heater).
+- **Thermal cut-off is essential** for the same reason, and it must sit at the pads in the 12 V line (rated ≥ 15 A).
+- **PSU at 100 %:** 10 A of pads on a 10 A supply runs it flat out. Check the pads' real current; a 12.5 A+ supply
+  would run cooler and last longer.
+- **12 V heater wiring:** ≥ 1.5 mm² (2.5 mm² better) from PSU → fuse → cut-off → pads. Mains joins: WAGO 221-412/413 (450 V / 32 A).
+- Find the relay COM/NO pin pairs with a continuity tester before wiring. Mains wiring checked by a competent person.
 
 ### 1.6 Every connection checked
 
@@ -166,19 +163,18 @@ SEN0211 clamp ──► around the LIVE wire only of the heater PSU's MAINS lead
 | B9 | Mux Vlogic switch → "3V" | Switch | ✅ Downstream ports at ~3.2 V |
 | B10 | Mux ports 0–3 → SHT41 #1–#4 | QT cables | ✅ One 0x44 per port, no conflicts. SHT41 pull-ups go to ~3.2 V |
 | B11 | Far SHT41 via Qwiic Adapter | 2× 500 mm | ✅ ~1 m with 10 kΩ pull-ups. OK at 100 kHz; drop to 50 kHz if reads fail |
-| B12 | G38 → W3 → mux V+ and SEN0211 | WAGO 221-413 | ✅ Load < 10 mA, within GPIO limits. Use the strongest drive setting. About 100 µF of board capacitors charge in a few ms at switch-on (brief, self-limited). Turn G38 on at boot **before** starting I2C |
+| B12 | G38 → W3 → mux V+ | WAGO 221-412 | ✅ Load a few mA, within GPIO limits. Use the strongest drive setting. About 100 µF of board capacitors charge in a few ms at switch-on (brief, self-limited). Turn G38 on at boot **before** starting I2C |
 | B13 | Grove-side red stub, Port A/B/C red → W5 | WAGO 221-415 | ✅ All the same 5 V net, parked so nothing bare touches anything. **Never join W5 to W1 (12 V)** |
 | B14 | G7 / G5 → BAT85 → pigtail PWM | 2× 221-412 per channel | ✅ ESP32 LOW → diode pulls fan PWM to ~0.3 V (fan reads LOW). ESP32 HIGH → diode blocks, fan's own pull-up (≤ 5.25 V) makes HIGH. No voltage above 3.3 V reaches the ESP32. Diode rated 30 V, leakage 2 µA, ~10 pF (fine at 25 kHz). Worst case sink current: 2 daisy-chained fans × 5 mA (Intel 4-pin spec maximum) = 10 mA, well within the ESP32's sink rating; fan then sees ≈ 0.5–0.6 V, under its 0.8 V LOW threshold. If the controller is off, fans run at 100 % — fails safe |
 | B15 | G8 / G39 → pigtail TACH | 221-412 | ✅ Fan tach is open-collector; ESP32 internal pull-up to 3.3 V. A daisy-chain reports one fan's speed per channel. **Check first** (§1.7 step 3) |
 | B16 | Port B black → W2 | WAGO | ✅ **Essential now:** the Atom (USB adapter) and the fans (fan PSU) are on separate supplies, and this wire is the only common 0 V for the PWM/tach signals. Safe to join: both supplies have isolated (SELV) outputs |
 | B17 | Pigtail +12 V / GND → W1 / W2 | WAGO | ✅ Fans powered directly from the fan PSU. ≤ 0.8 A through each pigtail and daisy-chain plug: fine for 4-pin fan connectors. The 40 mm fan plugs into RS120 #3's daisy-chain plug: if it's a 4-pin fan it's speed-controlled with ch 2; a 3-pin fan fits too but runs at full speed |
 | B17b | 0 % PWM | Firmware | ✅ RS120 has a **Zero RPM mode**: fans stop at low duty, so no relay is needed to switch them off |
-| B18 | G6 → SEN0211 signal | 221-412 | ✅ G6 is ADC1 (works with Wi-Fi on). Board powered at 3.3 V, so its output can't exceed 3.3 V |
-| B19 | Port A/C black + SEN0211 GND → W4 | 221-413 | ✅ |
-| B20 | Relay contacts → 12 V heater pads | Screw plugs | ✅ 28 V DC / 10 A contacts; ≤ 8 A per channel. Fuse + DC thermal cut-off in series (§1.5) |
-| B21 | SEN0211 clamp → live wire of the heater PSU's mains lead | Clip-on | ✅ AC only, single conductor only. ~100 W of heat ≈ 0.5 A AC, which is easy to see as on/off. It is coarse for exact power, since its range is 0–20 A |
+| B19 | Unused Port A/C black, Port C white (G6) | WAGO caps | ✅ Nothing bare left loose |
+| B20 | Relay 1 → heater PSU mains L | Screw plugs | ✅ ~0.6 A AC continuous. ⚠ PSU inrush can exceed the relay's 16 A peak: check the datasheet, add an NTC limiter if needed (§1.5) |
+| B21 | 12 V heater line: fuse 15 A → thermal cut-off ≥ 15 A → pads | WAGO / screw | ✅ Cut-off is the hardware backstop if a relay welds or the firmware hangs. Heater on/off is confirmed by the SHT41 temperatures rising |
 
-**WAGO count (Biltong low voltage):** 3× 221-415 (W1, W2, W5), 2× 221-413 (W3, W4), 7× 221-412 (W6–W12) — the basket (10/2/3) covers it.
+**WAGO count (Biltong low voltage):** 3× 221-415 (W1, W2, W5), 10× 221-412 (W3, W6–W11, 3 caps) — the basket (10/2/3) covers it.
 **Heater joins are extra** (fuse holder, thermal cut-off, pad wires): use 221-412/413 bought locally, rated 32 A.
 
 **Thin wires in WAGOs:** Grove, Qwiic and diode legs are at or below the 0.14–0.2 mm² minimum.
@@ -197,8 +193,7 @@ Diode legs: bend the last 11 mm back onto itself the same way.
 4. **AtomS3 alone on USB:** flash the firmware. Measure G38 (Port A yellow) = **~3.2 V**.
 5. **I2C scan:** expect 0x26 and 0x70. With mux port n opened, expect 0x44 on each of ports 0–3.
 6. **Fans to the Atom:** connect W6–W11. PWM 30 %/60 %/100 % should change speed, and tach should read sensible RPM (2 pulses per revolution).
-7. **SEN0211:** no load → ~0.2 V on G6. Then the heater through the relay, with the clamp on its live wire.
-8. **Mains loads last**, in an enclosure, checked by a competent person.
+7. **Heater last:** mains → relay → PSU → fuse → cut-off → pads, in an enclosure, checked by a competent person. Switch it with the relay a few times and confirm the SHT41s see the temperature rise.
 
 ### 1.8 Firmware pin map (Biltong)
 
@@ -209,7 +204,7 @@ Diode legs: bend the last 11 mm back onto itself the same way.
 | Fan PWM ch 1 (fans 1+2) | G7 | 25 kHz. Not inverted (duty = speed) |
 | Fan PWM ch 2 (fans 3+4) | G5 | 25 kHz |
 | Fan tach ch 1 / ch 2 | G8 / G39 | Pulse counter, internal pull-up, 2 pulses/rev |
-| AC current | G6 (ADC1 ch 5) | 11 dB attenuation; sample ≥ 20 ms per reading |
+| Spare | G6 | Unused (capped) |
 | Relays | I2C 0x26 | Reg 0x11: bit 3 = relay 1 … bit 0 = relay 4 |
 | Mux | I2C 0x70 | Write `1<<n` to select port n (0–3) |
 | SHT41 | I2C 0x44 behind mux | 0xFD high-precision read |
@@ -218,40 +213,46 @@ Diode legs: bend the last 11 mm back onto itself the same way.
 
 ## 2. EV Car Logger
 
-### 2.00 Recommended build: CoreS3-SE + U085 CAN unit + GPS + microSD (direct CAN)
+### 2.00 Recommended build: both Leaf buses, CoreS3-SE (EV-CAN + GPS + SD) + AtomS3 node (Car-CAN)
 
-The vLinker over Bluetooth only updated every 1–2 s, so the logger reads the CAN bus directly and logs to microSD.
+The Leaf's battery, motor, speed and climate data are **broadcast on EV-CAN** (OBD pins 12/13) up to 100 times a second,
+with no polling needed. Car-CAN (6/14) adds odometer, tyre pressures, doors, steering and brake.
+Each ESP32-S3 has one CAN controller, so there's one controller per bus, linked wirelessly (ESP-NOW).
+(This follows the earlier "Nissan Leaf OBD/GPS data logger" chat.)
 
 ```
- Car 12 V socket ──► USB-C car charger ──USB-C cable──► CoreS3-SE (microSD card inside)
-                                                         ├─ Port B (black Grove) ──(U085 cable)──► U085 Unit CAN
-                                                         └─ Port C (blue Grove)  ──(U190 cable)──► U190 GPS ──► antenna on dash
+ Car 12 V socket ──► dual-port USB car charger ─┬─USB-C──► CoreS3-SE (industrial microSD inside)
+                                                │            ├─ Port B ──(U085 cable)──► U085 Unit CAN  ◄── EV-CAN
+                                                │            └─ Port C ──(U190 cable)──► U190 GPS ──► antenna on dash
+                                                └─USB-C──► AtomS3-Lite #3 on A103 CAN base           ◄── Car-CAN
+                                                             └ ESP-NOW (wireless) ──► CoreS3-SE (one log, one SD card)
 
- Car OBD-II ──► SparkFun CAB-10087 ──► DB9 screw adapter        U085 screw plug (HT3.96)
-                                         pin 3 (CAN-H) ─────────► pin 4  CAN_H
-                                         pin 5 (CAN-L) ─────────► pin 3  CAN_L
-                                                                   pin 2  (not connected)
-                                         pin 1 (sig GND) ───────► pin 1  GND/shield
-                                         pin 9 (+12 V)   ── LEAVE EMPTY
-             (twist the CAN-H/CAN-L pair; a spare Grove pigtail works as the wire.
-              Do NOT fit the 120 Ω resistor that comes with the U085.)
+ OBD-II ──► 16-pin OBD2 open-wire pigtail (check each wire's pin with a meter)
+   pin 13 (EV-CAN H)  ──► U085 plug pin 4 (CAN_H)
+   pin 12 (EV-CAN L)  ──► U085 plug pin 3 (CAN_L)
+   pin 6  (Car-CAN H) ──► A103 plug CANH
+   pin 14 (Car-CAN L) ──► A103 plug CANL
+   pin 5  (signal GND) ──► W (221-413) ──► U085 pin 1 and A103 GND
+   pin 16 (+12 V always on), pin 8 (+12 V ignition) ──► CAPPED in WAGOs, never connected
+   all other wires ──► capped
+   (twist each CAN pair. Do NOT fit the 120 Ω resistor that comes with the U085)
 ```
 
 | # | Connection | Check |
 |---|---|---|
-| L1 | Car socket → USB-C charger → CoreS3-SE | ✅ 5 V. CoreS3-SE draws ~0.17 A. Grove ports can supply up to 0.68 A on USB power: U085 + GPS ≈ 0.1–0.15 A. The socket is live only with the car on, so no 12 V battery drain. No internal battery on the SE, so the logger stops when the car stops |
-| L2 | U085 → Port B | ✅ Plug-in. Yellow = CAN TX = **G9**, White = CAN RX = **G8** (from the U085 and CoreS3-SE pin maps). U085 schematic: transceiver logic side powered from its own 3.3 V regulator, so RX back to the ESP32 is **3.3 V logic** |
-| L3 | U190 → Port C | ✅ Plug-in. Port C is the UART port: G17 = TX → GPS RX, G18 = RX ← GPS TX. 115200 8N1 |
-| L4 | U085 → car | ✅ CA-IS3050G **isolated** transceiver with fuses, TVS and gas discharge protection, ±12 V common mode. No termination fitted — correct, the car bus is already terminated. Terminal pin 1 (GND/shield) to OBD pin 5 as the CAN reference |
-| L5 | OBD pins | ✅ CAB-10087 maps OBD 6→DB9 3 (CAN-H), 14→5 (CAN-L), 5→1 (signal GND). DB9 pin 9 (OBD 16, always-on 12 V) stays empty |
-| L6 | Storage | ✅ microSD ≤ 16 GB: hundreds of hours of raw CAN frames, or years of decoded data. Close and reopen the log file every few seconds so a power cut at switch-off loses almost nothing |
+| L1 | Car socket → charger → CoreS3-SE + AtomS3 | ✅ 5 V each. Socket live only with the car on: no 12 V battery drain. Pins 16/8 stay capped |
+| L2 | U085 → CoreS3-SE Port B | ✅ Yellow = CAN TX = **G9**, White = CAN RX = **G8**. U085 logic side runs at 3.3 V |
+| L3 | U190 → Port C | ✅ G17 TX → GPS RX, G18 RX ← GPS TX. 115200 8N1 |
+| L4 | AtomS3 → A103 | ✅ CAN TX = **G5**, RX = **G6**. Isolated, no termination |
+| L5 | Both CAN units → car | ✅ Both isolated CA-IS3050G, no 120 Ω fitted: correct, the car's buses are already terminated. GND/shield of both to OBD pin 5 |
+| L6 | EV-CAN H/L on 12/13 | ⚠ Sources disagree on which of 12/13 is H. Most say **13 = H, 12 = L**. A swap does no harm: if no frames arrive, swap the two wires |
+| L7 | ESP-NOW link | ✅ Both units are in the cabin, a metre apart. Keeps one time-ordered log on one SD card |
+| L8 | Storage | ✅ Raw frames from both buses (~2–3 MB per minute) fit for many hours on 16 GB. Upload over home Wi-Fi |
 
 **Firmware:**
-- Call `M5.Power.setExtOutput(true)` first. The Grove ports' 5 V is switched by the power chip, and the GPS and CAN unit get no power without it.
-- TWAI on TX=G9, RX=G8, 500 kbit/s, 11-bit IDs. Start in **listen-only** and log every frame to SD.
-- Then poll the battery controller (0x79B → 0x7BB, ISO-TP) 5–10 times a second.
-- GPS on UART TX=G17 / RX=G18.
-- The RTC (BM8563) keeps time between trips; set it from GPS.
+- **CoreS3-SE:** `M5.Power.setExtOutput(true)` first. TWAI TX=G9 / RX=G8, 500 kbit/s, **listen-only**. GPS on G17/G18. Log everything to SD, plus the frames received from the Atom.
+- **AtomS3:** TWAI TX=G5 / RX=G6, 500 kbit/s, listen-only. Forward frames over ESP-NOW.
+- **Optional:** poll the battery controller on EV-CAN (0x79B → 0x7BB) for the 96 cell voltages a few times a minute.
 
 The vLinker stays useful for phone diagnostics. The car has one OBD port, so use one or the other.
 The PowerHub sections below (2.0–2.3) are kept for reference only.
@@ -315,14 +316,14 @@ If both ends of the A146-B are XT30 plugs, cut it in half: one half for this bui
 | E7 | U190 → PowerHub Port C | Grove cable | ✅ U190 is designed for a Port C (UART) socket. 5 V, 41 mA; Port C can supply 300–600 mA. **Port C power is switched; enable it in firmware.** If no NMEA arrives, swap RX/TX in firmware |
 | E8 | Antenna → U190 SMA | Screw | ✅ Active antenna, needs a sky view |
 
-### 2.2b Target car: Nissan Leaf ZE0 (2010/2011) — is one CAN enough?
+### 2.2b Target car: Nissan Leaf ZE0 (2010/2011) — what each bus carries (superseded by §2.00: both buses are logged)
 
 **Yes, for logging.** The Leaf has three CAN buses, all on the OBD-II port:
 
 | Bus | OBD pins | Carries | Reached by our setup? |
 |---|---|---|---|
-| **Car-CAN** | 6 (H) / 14 (L) | General vehicle data **plus** diagnostic access to the battery controller (LBC) | ✅ vLinker (option A) and CAB-10087 (option B) both use these pins |
-| EV-CAN | 12 / 13 (sources disagree on which is H/L) | High-rate battery and drivetrain broadcasts (e.g. 0x1DB at 100 Hz) | ❌ Not wired by either option |
+| **Car-CAN** | 6 (H) / 14 (L) | General vehicle data **plus** diagnostic access to the battery controller (LBC) | ✅ AtomS3 #3 + A103 (§2.00) |
+| EV-CAN | 12 / 13 (sources disagree on which is H/L) | High-rate battery, drivetrain, speed and climate broadcasts (e.g. 0x1DB at 100 Hz) | ✅ CoreS3-SE + U085 (§2.00) |
 | AV-CAN | 3 / 11 | Navigation and display screen | ❌ Not needed |
 
 What Car-CAN gives you (CAN 11-bit, 500 kbit/s; the Leaf has **no** standard OBD-II PIDs):
@@ -365,12 +366,16 @@ LeafSpy covers 2011+.
 
 ---
 
-## 3. Parts not yet assigned to a build
+## 3. Parts used by the oil-tank monitor (other project, already built)
 
-| Part | Status | How it would wire |
-|---|---|---|
-| **SEN0311 ultrasonic** (UART 9600, 3.3–5 V) | Which project? The Biltong AtomS3 has **no free pins** left | **Option A (recommended):** the spare AtomS3-Lite #3. Grove pigtail: yellow G2 ← sensor TX, black ↔ GND, red capped. Sensor VCC from the Atom's **3V3** header pin through an Adafruit 1956 jumper with one end cut (WAGO join), so it runs at 3.3 V and its TX can't exceed 3.3 V. Sensor RX left unconnected (= processed output). **Option B:** PowerHub Port A at 5 V; needs a 10 k/20 k resistor divider on its TX line (resistor legs in WAGOs) |
-| AtomS3-Lite #2 and #3 | Spare | — |
+From `Guillaumeds/atoms3_oilheater`: **AtomS3-Lite #1**, **SEN0311 A02YYUW ultrasonic** (TX → G39), **SEN0211 current clamp**
+(A → G8, on the boiler's live core), DS18B20 probes on G7. These are **not available** to the Biltong Box or the EV logger.
+
+| AtomS3-Lite | Project |
+|---|---|
+| #1 | Oil-tank monitor |
+| #2 | Biltong Box |
+| #3 | EV logger, Car-CAN node (on the A103) |
 
 ---
 
@@ -380,4 +385,5 @@ LeafSpy covers 2011+.
 2. Relay COM/NO pin pairs: continuity test (§1.7 step 1).
 3. GPS RX/TX orientation: swap in firmware if there's no data.
 4. Corsair daisy-chain tach: confirm one fan's RPM per channel (erratic or doubled readings mean both tachs are joined; ignore tach then).
-5. Leaf (ZE0): Car-CAN 500 kbit/s on OBD 6/14, no secure gateway. Confirm by listening for 0x5B3/0x5C5 before polling 0x79B.
+5. Leaf (ZE0): both buses 500 kbit/s. Confirm EV-CAN frames on 12/13 (swap H/L if none) and Car-CAN frames (e.g. 0x5C5) on 6/14.
+6. Heater PSU inrush current against the relay's 16 A peak rating (§1.5).
