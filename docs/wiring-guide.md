@@ -11,7 +11,7 @@ in a WAGO lever connector (written **W#** below).
 
 | # | Item | Qty in cart | Verdict | Why |
 |---|---|---|---|---|
-| 1 | A103 Atomic CANBus base | 1 | ✅ **Keep / re-add** | Car-CAN node: spare AtomS3-Lite #3 on the A103 (§2.00). Isolated, no termination |
+| 1 | A103 Atomic CANBus base | 1 | ❌ **Remove** | One CAN bus is enough; the U085 on the CoreS3-SE reads it (§2.00) |
 | 2 | A130 Atomic Port ABC base | 1 | ✅ Keep | Biltong Box: turns the AtomS3 header into 3 Grove ports |
 | 3 | A034-C Grove cable 50 cm | 2 | ✅ Keep | Cut in half → 4 pigtails (3 needed + 1 spare) |
 | 4 | BAT85S-TAP diode | 4 | ✅ Keep | 2 needed (fan PWM) + 2 spare. Vishay has issued an end-of-life notice, but it's in stock |
@@ -22,7 +22,8 @@ in a WAGO lever connector (written **W#** below).
 | 9 | Adafruit 4210 QT cable 100 mm | 3 | ➖ Optional | You already own 5× SparkFun PRT-17257 (500 mm), which is enough |
 | 10 | Adafruit 5385 QT cable 400 mm | 2 | ➖ Optional | Same reason |
 | 11 | U085 Unit CAN | 1 | ✅ **Keep** | EV logger CAN interface, Grove Port B of the CoreS3-SE. Isolated CA-IS3050G |
-| 14 | SparkFun CAB-10087 OBD-II → DB9 | 1 | ❌ **Remove** | Only wires OBD pins 4/5/6/14/16. The Leaf's EV-CAN is on pins 12/13 |
+| 14 | SparkFun CAB-10087 OBD-II → DB9 | 1 | ✅ Keep | Car-CAN on OBD pins 6/14 → DB9 pins 3/5 |
+| 16 | Adafruit 5385 STEMMA QT cable 400 mm | 1 | ✅ **Add** | Replaces the 500 mm Qwiic cable used on the oil-tank monitor (5 needed: 3 near sensors + 2 for the 1 m run) |
 | 15 | Industrial microSD 16 GB (e.g. SanDisk 467-SDSDQAF3-016G-I, −25…+85 °C; check stock) | 1 | ✅ **Add** | Survives a hot car; ≤ 16 GB is the CoreS3-SE limit |
 | 13 | **K128-SE CoreS3-SE** | 1 | ✅ Keep | EV logger controller: microSD (≤ 16 GB), 16 MB flash, screen, 3 Grove ports. End-of-life but in stock; the full CoreS3 (K128) is a drop-in replacement |
 | 12 | K148 PowerHub Kit (with battery) | 1 | ❌ **Remove** | A spare AtomS3-Lite + the vLinker over Bluetooth does the same job (§2.00). No Li-ion battery in a hot car |
@@ -37,8 +38,8 @@ Removing #1, #9, #10 and #12 saves about **€57.37**; adding #13 costs about �
 | Biltong | USB cable for your spare USB adapter → AtomS3 USB-C | Own | Adapter ≥ 1 A |
 | Biltong | **Thermal cut-off**, DC-rated above the heater current (e.g. 70 °C bimetal), + **inline blade-fuse holder** for the heater circuit | Electrical / car-parts shop | Hardware safety. If the firmware hangs, the relay stays latched ON |
 | EV (PowerHub only — not needed) | **M5Stack A146-B PwrCAN cable** (2 × 50 cm, XT30(2+2) female) | Mouser 170-A146-B | Mates with the PowerHub CAN connector. Red = V, Black = GND, White = CAN-L, Green = CAN-H |
-| EV | **16-pin OBD2 male → open-wire pigtail, 1.5 m, all 16 pins wired** | Amazon / eBay | Reaches both Leaf buses (EV-CAN 12/13, Car-CAN 6/14). Not on Mouser |
-| EV | **Dual-port USB car charger** for the 12 V socket (≥ 1 A per port) + 2 USB-C cables | Any | Powers the CoreS3-SE and the AtomS3 Car-CAN node |
+| EV | **DB9 male → screw-terminal adapter** | Amazon | DB9 end of the CAB-10087 becomes screw terminals: nothing to solder or cap |
+| EV | **USB-C car charger** for the 12 V socket (≥ 1 A) + USB-C cable | Any | Powers the CoreS3-SE logger |
 
 ---
 
@@ -213,46 +214,40 @@ Diode legs: bend the last 11 mm back onto itself the same way.
 
 ## 2. EV Car Logger
 
-### 2.00 Recommended build: both Leaf buses, CoreS3-SE (EV-CAN + GPS + SD) + AtomS3 node (Car-CAN)
+### 2.00 Recommended build: CoreS3-SE + U085 CAN unit + GPS + microSD (one CAN bus: Car-CAN)
 
-The Leaf's battery, motor, speed and climate data are **broadcast on EV-CAN** (OBD pins 12/13) up to 100 times a second,
-with no polling needed. Car-CAN (6/14) adds odometer, tyre pressures, doors, steering and brake.
-Each ESP32-S3 has one CAN controller, so there's one controller per bus, linked wirelessly (ESP-NOW).
-(This follows the earlier "Nissan Leaf OBD/GPS data logger" chat.)
+One CAN connection is enough (§2.2b): the logger listens to Car-CAN broadcasts and polls the battery
+controller through the car's gateway. It logs to microSD.
 
 ```
- Car 12 V socket ──► dual-port USB car charger ─┬─USB-C──► CoreS3-SE (industrial microSD inside)
-                                                │            ├─ Port B ──(U085 cable)──► U085 Unit CAN  ◄── EV-CAN
-                                                │            └─ Port C ──(U190 cable)──► U190 GPS ──► antenna on dash
-                                                └─USB-C──► AtomS3-Lite #3 on A103 CAN base           ◄── Car-CAN
-                                                             └ ESP-NOW (wireless) ──► CoreS3-SE (one log, one SD card)
+ Car 12 V socket ──► USB-C car charger ──USB-C cable──► CoreS3-SE (industrial microSD inside)
+                                                         ├─ Port B (black Grove) ──(U085 cable)──► U085 Unit CAN
+                                                         └─ Port C (blue Grove)  ──(U190 cable)──► U190 GPS ──► antenna on dash
 
- OBD-II ──► 16-pin OBD2 open-wire pigtail (check each wire's pin with a meter)
-   pin 13 (EV-CAN H)  ──► U085 plug pin 4 (CAN_H)
-   pin 12 (EV-CAN L)  ──► U085 plug pin 3 (CAN_L)
-   pin 6  (Car-CAN H) ──► A103 plug CANH
-   pin 14 (Car-CAN L) ──► A103 plug CANL
-   pin 5  (signal GND) ──► W (221-413) ──► U085 pin 1 and A103 GND
-   pin 16 (+12 V always on), pin 8 (+12 V ignition) ──► CAPPED in WAGOs, never connected
-   all other wires ──► capped
-   (twist each CAN pair. Do NOT fit the 120 Ω resistor that comes with the U085)
+ Car OBD-II ──► SparkFun CAB-10087 ──► DB9 screw adapter        U085 screw plug (HT3.96)
+                                         pin 3 (CAN-H, OBD 6)  ──► pin 4  CAN_H
+                                         pin 5 (CAN-L, OBD 14) ──► pin 3  CAN_L
+                                                                   pin 2  (not connected)
+                                         pin 1 (sig GND, OBD 5) ─► pin 1  GND/shield
+                                         pin 9 (+12 V, OBD 16)  ── LEAVE EMPTY
+             (twist the CAN-H/CAN-L pair; a spare Grove pigtail works as the wire.
+              Do NOT fit the 120 Ω resistor that comes with the U085.)
 ```
 
 | # | Connection | Check |
 |---|---|---|
-| L1 | Car socket → charger → CoreS3-SE + AtomS3 | ✅ 5 V each. Socket live only with the car on: no 12 V battery drain. Pins 16/8 stay capped |
-| L2 | U085 → CoreS3-SE Port B | ✅ Yellow = CAN TX = **G9**, White = CAN RX = **G8**. U085 logic side runs at 3.3 V |
-| L3 | U190 → Port C | ✅ G17 TX → GPS RX, G18 RX ← GPS TX. 115200 8N1 |
-| L4 | AtomS3 → A103 | ✅ CAN TX = **G5**, RX = **G6**. Isolated, no termination |
-| L5 | Both CAN units → car | ✅ Both isolated CA-IS3050G, no 120 Ω fitted: correct, the car's buses are already terminated. GND/shield of both to OBD pin 5 |
-| L6 | EV-CAN H/L on 12/13 | ⚠ Sources disagree on which of 12/13 is H. Most say **13 = H, 12 = L**. A swap does no harm: if no frames arrive, swap the two wires |
-| L7 | ESP-NOW link | ✅ Both units are in the cabin, a metre apart. Keeps one time-ordered log on one SD card |
-| L8 | Storage | ✅ Raw frames from both buses (~2–3 MB per minute) fit for many hours on 16 GB. Upload over home Wi-Fi |
+| L1 | Car socket → USB-C charger → CoreS3-SE | ✅ 5 V. CoreS3-SE ~0.17 A. Grove ports supply up to 0.68 A on USB power: U085 + GPS ≈ 0.1–0.15 A. Socket live only with the car on: no 12 V battery drain. No internal battery, so the logger stops with the car |
+| L2 | U085 → Port B | ✅ Plug-in. Yellow = CAN TX = **G9**, White = CAN RX = **G8**. U085 logic side runs at 3.3 V, safe for the ESP32 |
+| L3 | U190 → Port C | ✅ Plug-in. G17 TX → GPS RX, G18 RX ← GPS TX. 115200 8N1 |
+| L4 | U085 → car | ✅ Isolated CA-IS3050G with fuses, TVS and gas discharge protection. No termination fitted: correct, the car bus is already terminated. Terminal pin 1 to OBD pin 5 |
+| L5 | OBD pins | ✅ CAB-10087 maps OBD 6→DB9 3 (CAN-H), 14→5 (CAN-L), 5→1 (signal GND). DB9 pin 9 (OBD 16, always-on 12 V) stays empty |
+| L6 | Storage | ✅ microSD ≤ 16 GB: hundreds of hours of raw CAN frames, or years of decoded data. Close and reopen the log file every few seconds so a power cut at switch-off loses almost nothing |
 
 **Firmware:**
-- **CoreS3-SE:** `M5.Power.setExtOutput(true)` first. TWAI TX=G9 / RX=G8, 500 kbit/s, **listen-only**. GPS on G17/G18. Log everything to SD, plus the frames received from the Atom.
-- **AtomS3:** TWAI TX=G5 / RX=G6, 500 kbit/s, listen-only. Forward frames over ESP-NOW.
-- **Optional:** poll the battery controller on EV-CAN (0x79B → 0x7BB) for the 96 cell voltages a few times a minute.
+- Call `M5.Power.setExtOutput(true)` first. The Grove ports' 5 V is switched by the power chip.
+- TWAI on TX=G9, RX=G8, 500 kbit/s, 11-bit IDs. Start in **listen-only** and log every frame to SD.
+- Then poll the battery controller (0x79B → 0x7BB, ISO-TP) 5–10 times a second for pack current, voltage and charge level.
+- GPS on UART TX=G17 / RX=G18. The RTC (BM8563) keeps time between trips; set it from GPS.
 
 The vLinker stays useful for phone diagnostics. The car has one OBD port, so use one or the other.
 The PowerHub sections below (2.0–2.3) are kept for reference only.
@@ -316,14 +311,14 @@ If both ends of the A146-B are XT30 plugs, cut it in half: one half for this bui
 | E7 | U190 → PowerHub Port C | Grove cable | ✅ U190 is designed for a Port C (UART) socket. 5 V, 41 mA; Port C can supply 300–600 mA. **Port C power is switched; enable it in firmware.** If no NMEA arrives, swap RX/TX in firmware |
 | E8 | Antenna → U190 SMA | Screw | ✅ Active antenna, needs a sky view |
 
-### 2.2b Target car: Nissan Leaf ZE0 (2010/2011) — what each bus carries (superseded by §2.00: both buses are logged)
+### 2.2b Target car: Nissan Leaf ZE0 (2010/2011) — is one CAN enough?
 
 **Yes, for logging.** The Leaf has three CAN buses, all on the OBD-II port:
 
 | Bus | OBD pins | Carries | Reached by our setup? |
 |---|---|---|---|
-| **Car-CAN** | 6 (H) / 14 (L) | General vehicle data **plus** diagnostic access to the battery controller (LBC) | ✅ AtomS3 #3 + A103 (§2.00) |
-| EV-CAN | 12 / 13 (sources disagree on which is H/L) | High-rate battery, drivetrain, speed and climate broadcasts (e.g. 0x1DB at 100 Hz) | ✅ CoreS3-SE + U085 (§2.00) |
+| **Car-CAN** | 6 (H) / 14 (L) | General vehicle data **plus** diagnostic access to the battery controller (LBC) | ✅ CoreS3-SE + U085 (§2.00) |
+| EV-CAN | 12 / 13 (sources disagree on which is H/L) | High-rate battery and drivetrain broadcasts (e.g. 0x1DB at 100 Hz) | ❌ Not needed |
 | AV-CAN | 3 / 11 | Navigation and display screen | ❌ Not needed |
 
 What Car-CAN gives you (CAN 11-bit, 500 kbit/s; the Leaf has **no** standard OBD-II PIDs):
@@ -375,7 +370,7 @@ From `Guillaumeds/atoms3_oilheater`: **AtomS3-Lite #1**, **SEN0311 A02YYUW ultra
 |---|---|
 | #1 | Oil-tank monitor |
 | #2 | Biltong Box |
-| #3 | EV logger, Car-CAN node (on the A103) |
+| #3 | Spare |
 
 ---
 
@@ -385,5 +380,5 @@ From `Guillaumeds/atoms3_oilheater`: **AtomS3-Lite #1**, **SEN0311 A02YYUW ultra
 2. Relay COM/NO pin pairs: continuity test (§1.7 step 1).
 3. GPS RX/TX orientation: swap in firmware if there's no data.
 4. Corsair daisy-chain tach: confirm one fan's RPM per channel (erratic or doubled readings mean both tachs are joined; ignore tach then).
-5. Leaf (ZE0): both buses 500 kbit/s. Confirm EV-CAN frames on 12/13 (swap H/L if none) and Car-CAN frames (e.g. 0x5C5) on 6/14.
+5. Leaf (ZE0): Car-CAN 500 kbit/s on OBD 6/14, no secure gateway. Confirm by listening for 0x5B3/0x5C5 before polling 0x79B.
 6. Heater PSU inrush current against the relay's 16 A peak rating (§1.5).
