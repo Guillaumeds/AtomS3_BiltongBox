@@ -11,7 +11,7 @@ in a WAGO lever connector (written **W#** below).
 
 | # | Item | Qty in cart | Verdict | Why |
 |---|---|---|---|---|
-| 1 | A103 Atomic CANBus base | 1 | ✅ **Keep** | EV logger: spare AtomS3-Lite sits on it and reads the car's CAN directly (§2.00). Isolated transceiver, no built-in termination |
+| 1 | A103 Atomic CANBus base | 1 | ❌ **Remove** | EV logger moved to CoreS3-SE + U085 (§2.00) |
 | 2 | A130 Atomic Port ABC base | 1 | ✅ Keep | Biltong Box: turns the AtomS3 header into 3 Grove ports |
 | 3 | A034-C Grove cable 50 cm | 2 | ✅ Keep | Cut in half → 4 pigtails (3 needed + 1 spare) |
 | 4 | BAT85S-TAP diode | 4 | ✅ Keep | 2 needed (fan PWM) + 2 spare. Vishay has issued an end-of-life notice, but it's in stock |
@@ -21,10 +21,11 @@ in a WAGO lever connector (written **W#** below).
 | 8 | DFR0884 12 V→5 V USB buck | 1 | ✅ Keep | Flying red/black input leads go into WAGOs. Output is USB-A, so you **need a USB-A→USB-C cable** |
 | 9 | Adafruit 4210 QT cable 100 mm | 3 | ➖ Optional | You already own 5× SparkFun PRT-17257 (500 mm), which is enough |
 | 10 | Adafruit 5385 QT cable 400 mm | 2 | ➖ Optional | Same reason |
-| 11 | U085 Unit CAN | 1 | ❌ **Remove** | A103 already provides the CAN transceiver, and the ESP32-S3 has only **one** CAN controller |
+| 11 | U085 Unit CAN | 1 | ✅ **Keep** | EV logger CAN interface, Grove Port B of the CoreS3-SE. Isolated CA-IS3050G |
+| 13 | **K128-SE CoreS3-SE** | 1 | ✅ **Add** | EV logger controller: microSD (≤ 16 GB), 16 MB flash, screen, 3 Grove ports. End-of-life but in stock; the full CoreS3 (K128) is a drop-in replacement |
 | 12 | K148 PowerHub Kit (with battery) | 1 | ❌ **Remove** | A spare AtomS3-Lite + the vLinker over Bluetooth does the same job (§2.00). No Li-ion battery in a hot car |
 
-Removing #9, #10, #11 and #12 saves about **€60.72**.
+Removing #1, #9, #10 and #12 saves about **€57.37**; adding #13 costs about €35.
 
 **Missing — add these**
 
@@ -38,7 +39,8 @@ Removing #9, #10, #11 and #12 saves about **€60.72**.
 | EV (PowerHub only — not needed) | **M5Stack A146-B PwrCAN cable** (2 × 50 cm, XT30(2+2) female) | Mouser 170-A146-B | Mates with the PowerHub CAN connector. Red = V, Black = GND, White = CAN-L, Green = CAN-H |
 | EV | **SparkFun CAB-10087 OBD-II → DB9 cable** | Mouser (SparkFun) | Plugs into the car |
 | EV | **DB9 male → screw-terminal adapter** | Amazon | Makes the DB9 end screw-terminal, so nothing to solder or cap |
-| EV | **USB-C car charger** for the 12 V socket (≥ 1 A) + USB-C cable | Any | Powers the AtomS3-Lite logger (only needed if you go back to the PowerHub: a 12 V → 5.5×2.1 mm lead instead) |
+| EV | **USB-C car charger** for the 12 V socket (≥ 1 A) + USB-C cable | Any | Powers the CoreS3-SE logger |
+| EV | **microSD card, 16 GB or smaller** (industrial / high-endurance type, FAT32) | Any | CoreS3-SE supports up to 16 GB. Endurance cards survive constant writing and car temperatures better |
 
 ---
 
@@ -218,43 +220,42 @@ Diode legs: bend the last 11 mm back onto itself the same way.
 
 ## 2. EV Car Logger
 
-### 2.00 Recommended build: spare AtomS3-Lite + A103 CAN base + GPS (direct CAN, no PowerHub)
+### 2.00 Recommended build: CoreS3-SE + U085 CAN unit + GPS + microSD (direct CAN)
 
-The vLinker over Bluetooth only updated every 1–2 s. Reading the CAN bus directly gives every broadcast frame at its
-native rate and lets the logger poll the battery controller itself (~5–10 times a second).
+The vLinker over Bluetooth only updated every 1–2 s, so the logger reads the CAN bus directly and logs to microSD.
 
 ```
- Car 12 V socket ──► USB-C car charger ──USB-C cable──► AtomS3-Lite (spare unit)
-                                                          │ seated on
-                                                          ▼
-                                                 A103 Atomic CAN base ── HT3.96 screw plug
-                                                          │                 CANH  CANL  NC  GND
- Car OBD-II ──► SparkFun CAB-10087 ──► DB9 screw adapter  │                  ▲     ▲         ▲
-                                          pin 3 (CAN-H) ──┼──────────────────┘     │         │
-                                          pin 5 (CAN-L) ──┼────────────────────────┘         │
-                                          pin 1 (sig GND) ┼──────────────────────────────────┘
-                                          pin 9 (+12 V)   ── LEAVE EMPTY
-                                          (twist the CAN-H/CAN-L pair; a spare Grove pigtail works as the wire)
+ Car 12 V socket ──► USB-C car charger ──USB-C cable──► CoreS3-SE (microSD card inside)
+                                                         ├─ Port B (black Grove) ──(U085 cable)──► U085 Unit CAN
+                                                         └─ Port C (blue Grove)  ──(U190 cable)──► U190 GPS ──► antenna on dash
 
- AtomS3 own Grove port ──(U190's Grove cable)──► U190 GPS ──► SMA antenna on the dash
+ Car OBD-II ──► SparkFun CAB-10087 ──► DB9 screw adapter        U085 screw plug (HT3.96)
+                                         pin 3 (CAN-H) ─────────► pin 4  CAN_H
+                                         pin 5 (CAN-L) ─────────► pin 3  CAN_L
+                                                                   pin 2  (not connected)
+                                         pin 1 (sig GND) ───────► pin 1  GND/shield
+                                         pin 9 (+12 V)   ── LEAVE EMPTY
+             (twist the CAN-H/CAN-L pair; a spare Grove pigtail works as the wire.
+              Do NOT fit the 120 Ω resistor that comes with the U085.)
 ```
 
 | # | Connection | Check |
 |---|---|---|
-| L1 | Car socket → USB-C charger → AtomS3 | ✅ 5 V through the Atom's 1 A fuse. Load ≈ Atom 0.1–0.35 A + GPS 0.04 A + A103 isolated DC-DC (1 W max). Socket is live only with the car on, so the logger can't drain the 12 V battery |
-| L2 | AtomS3 → A103 | ✅ Plug-in. A103 header: CAN_TX on J3 pin 2 = **G5**, CAN_RX on J3 pin 3 = **G6**, powered from the Atom's 5 V |
-| L3 | A103 → car | ✅ CA-IS3050G **isolated** transceiver with fuses, TVS and gas discharge protection; ±12 V common mode; ground-loss protected to ±40 V. **No termination resistor on the A103 — correct**, because the car bus is already terminated. Terminal GND (isolated side) goes to OBD pin 5 (signal ground) as the CAN reference |
-| L4 | OBD pins | ✅ CAB-10087 maps OBD 6→DB9 3 (CAN-H), 14→5 (CAN-L), 5→1 (signal GND). DB9 pin 9 (OBD 16, always-on 12 V) stays empty |
-| L5 | U190 → AtomS3 Grove | ✅ Plug-in. UART 115200 on G1/G2 (swap RX/TX in firmware if there's no data). Still reachable with the A103 fitted? Check, as with the A130 |
-| L6 | Storage | ✅ ~5 MB free flash. Log the decoded values (not every raw frame) at 5–10 Hz: ≈ 8–15 h of driving. Upload over Wi-Fi at home or a phone hotspot |
-| L7 | Power loss at switch-off | ⚠ Write to flash every few seconds with LittleFS. At most the last few seconds of a trip are lost |
+| L1 | Car socket → USB-C charger → CoreS3-SE | ✅ 5 V. CoreS3-SE draws ~0.17 A. Grove ports can supply up to 0.68 A on USB power: U085 + GPS ≈ 0.1–0.15 A. The socket is live only with the car on, so no 12 V battery drain. No internal battery on the SE, so the logger stops when the car stops |
+| L2 | U085 → Port B | ✅ Plug-in. Yellow = CAN TX = **G9**, White = CAN RX = **G8** (from the U085 and CoreS3-SE pin maps) |
+| L3 | U190 → Port C | ✅ Plug-in. Port C is the UART port: G17 = TX → GPS RX, G18 = RX ← GPS TX. 115200 8N1 |
+| L4 | U085 → car | ✅ CA-IS3050G **isolated** transceiver with fuses, TVS and gas discharge protection, ±12 V common mode. No termination fitted — correct, the car bus is already terminated. Terminal pin 1 (GND/shield) to OBD pin 5 as the CAN reference |
+| L5 | OBD pins | ✅ CAB-10087 maps OBD 6→DB9 3 (CAN-H), 14→5 (CAN-L), 5→1 (signal GND). DB9 pin 9 (OBD 16, always-on 12 V) stays empty |
+| L6 | Storage | ✅ microSD ≤ 16 GB: hundreds of hours of raw CAN frames, or years of decoded data. Close and reopen the log file every few seconds so a power cut at switch-off loses almost nothing |
 
-**Firmware:** TWAI on TX=G5, RX=G6, 500 kbit/s, 11-bit IDs.
-Start in **listen-only** mode and record the broadcast frames (0x5B3, 0x5C5, 0x284, 0x292, …).
-Then switch to normal mode and poll the battery controller (request 0x79B → reply 0x7BB, ISO-TP).
-Polling 5–10 times a second is plenty; going faster gains nothing and loads the car's bus.
+**Firmware:**
+- Call `M5.Power.setExtOutput(true)` first. The Grove ports' 5 V is switched by the power chip, and the GPS and CAN unit get no power without it.
+- TWAI on TX=G9, RX=G8, 500 kbit/s, 11-bit IDs. Start in **listen-only** and log every frame to SD.
+- Then poll the battery controller (0x79B → 0x7BB, ISO-TP) 5–10 times a second.
+- GPS on UART TX=G17 / RX=G18.
+- The RTC (BM8563) keeps time between trips; set it from GPS.
 
-The vLinker stays useful for phone diagnostics (LeafSpy / Car Scanner); just unplug it while the logger runs.
+The vLinker stays useful for phone diagnostics. The car has one OBD port, so use one or the other.
 The PowerHub sections below (2.0–2.3) are kept for reference only.
 
 There are two ways to get the car's data. **Option A needs no wiring into the car at all** and is recommended.
