@@ -383,5 +383,5 @@ LeafSpy covers 2011+.
 1. Fan PWM pull-up voltage and tach type: measure (§1.7 step 3).
 2. Relay COM/NO pin pairs: continuity test (§1.7 step 1).
 3. GPS RX/TX orientation: swap in firmware if there's no data.
-4. Whether the A146-B has XT30 on both ends: cut in half if so.
-5. Your car's CAN bit rate and whether its OBD port is behind a gateway.
+4. Corsair daisy-chain tach: confirm one fan's RPM per channel (erratic or doubled readings mean both tachs are joined; ignore tach then).
+5. Leaf (ZE0): Car-CAN 500 kbit/s on OBD 6/14, no secure gateway. Confirm by listening for 0x5B3/0x5C5 before polling 0x79B.
