@@ -1,0 +1,51 @@
+import sys; sys.path.insert(0,sys.argv[1])
+from lib import SVG,C,render
+W,H=1900,1060
+s=SVG(W,H)
+s.text(30,40,'EV LOGGER (Nissan Leaf 2010) — wiring diagram (no soldering: plugs + screw terminals)',24,weight='bold')
+s.text(30,66,'One CAN bus (Car-CAN, OBD pins 6/14). Grey thick lines = plug-in cables. Thin coloured lines = single wires into screw terminals.',14,color='#444')
+s.panel(20,100,1860,640,'WIRING')
+# power
+s.box(40,150,190,70,'Car 12 V socket','live only with car ON',fill='#fde7d9')
+s.box(300,150,200,70,'USB-C car charger','≥ 1 A',fill='#eef7ee')
+s.wire([(230,185),(300,185)],C['v12'],width=4,label='12 V',lpos=(245,177))
+s.box(620,140,290,120,'CoreS3-SE (K128-SE)','microSD ≤ 16 GB (industrial)\nscreen · RTC · Wi-Fi/BLE',fill='#e8f0ff')
+s.cable([(500,185),(620,185)],'USB-C cable',(518,175))
+# ports
+s.add('<rect x="928" y="222" width="24" height="24" rx="3" fill="#333"/>'); s.text(920,240,'Port B',13,'end','bold')
+s.add('<rect x="928" y="160" width="24" height="24" rx="3" fill="#1565c0"/>'); s.text(920,178,'Port C',13,'end','bold')
+s.box(1120,130,220,80,'U190 GPS unit','UART 115200 · 5 V',fill='#e6f4ea')
+s.cable([(952,172),(1120,172)],"Grove (U190's cable)",(975,162))
+s.box(1420,130,200,80,'GPS antenna','SMA, 1 m lead\non the dash',fill='#e6f4ea',size=14)
+s.cable([(1340,170),(1420,170)])
+s.box(1120,270,240,110,'U085 Unit CAN','isolated CA-IS3050G\nno 120 Ω fitted (leave the\nloose resistor OUT)',fill='#fde8f3',size=14)
+s.cable([(952,234),(1040,234),(1040,300),(1120,300)],"Grove (U085's cable)",(960,262))
+# screw plug on U085
+s.box(1160,400,170,140,'U085 screw plug','HT3.96-4P',fill='#fff',size=13)
+for i,(n,lab) in enumerate([(4,'pin 4  CAN_H'),(3,'pin 3  CAN_L'),(2,'pin 2  (empty)'),(1,'pin 1  GND/shield')]):
+    s.text(1172,452+i*22,lab,12)
+s.cable([(1245,380),(1245,400)])
+# OBD side
+s.box(40,330,200,90,'Car OBD-II port','under the steering column\n(plug in with car OFF)',fill='#fde7d9',size=14)
+s.box(300,330,240,90,'SparkFun CAB-10087','OBD-II → DB9 cable',fill='#f2f2f2')
+s.cable([(240,375),(300,375)])
+s.box(600,320,330,250,'DB9-male screw-terminal adapter','',fill='#fff')
+rows=[('DB9 pin 3 = CAN-H (OBD 6)',C['can']),('DB9 pin 5 = CAN-L (OBD 14)',C['can']),('DB9 pin 1 = signal GND (OBD 5)',C['gnd']),('DB9 pin 2 = chassis GND (OBD 4): empty','#999'),('DB9 pin 9 = +12 V always-on (OBD 16):','#c62828'),('            LEAVE EMPTY','#c62828')]
+for i,(t,c) in enumerate(rows): s.text(612,380+i*26,t,13,color=c,weight='bold' if i<3 or i>=4 else 'normal')
+s.cable([(540,375),(600,375)])
+s.wire([(930,374),(1060,374),(1060,452),(1160,448)],C['can'],width=4,label='CAN-H',lpos=(960,368))
+s.wire([(930,400),(1048,400),(1048,474),(1160,470)],'#a0306e',width=4,label='CAN-L',lpos=(960,418))
+s.wire([(930,426),(1036,426),(1036,516),(1160,514)],C['gnd'],width=4,label='GND',lpos=(960,446))
+s.text(940,560,'twist CAN-H with CAN-L · a spare Grove pigtail works as the wire',12,color='#444',italic=True)
+s.text(40,610,'⚠ The car\'s CAN bus is already terminated: never fit the 120 Ω resistor that comes with the U085.',14,color='#b71c1c',weight='bold')
+s.text(40,636,'⚠ DB9 pin 9 is the car\'s always-on 12 V: leave it empty, so nothing can drain or back-feed the 12 V battery.',14,color='#b71c1c',weight='bold')
+s.text(40,662,'Optional: keep the vLinker for phone diagnostics. The car has one OBD port, so use either the vLinker or this logger.',13,color='#333')
+s.text(40,688,'Operating range of the CoreS3-SE: 0–40 °C. Mount it out of direct sun.',13,color='#333')
+# checks + firmware
+s.panel(20,780,1860,260,'CHECKS AND FIRMWARE')
+s.text(40,820,'CHECKS',14,weight='bold')
+s.text(40,842,'• 5 V from charger; CoreS3-SE ~0.17 A; Grove ports give up to 0.68 A, U085 + GPS use ~0.15 A.\n• U085 logic side runs at 3.3 V, so its RX back to the ESP32 is safe. Isolated, with fuses and surge protection on CAN-H/L.\n• Port B: yellow = CAN TX = G9, white = CAN RX = G8. Port C: G17 TX → GPS RX, G18 RX ← GPS TX.\n• Leaf Car-CAN: 500 kbit/s on OBD 6/14, no secure gateway; battery controller reachable at 0x79B → 0x7BB.\n• Logger stops when the car stops (no battery). Save the log every few seconds.',13)
+s.text(980,820,'FIRMWARE ORDER',14,weight='bold')
+s.text(980,842,'1. M5.Power.setExtOutput(true) — Grove 5 V is off until you do this.\n2. TWAI: TX=G9, RX=G8, 500 kbit/s, 11-bit, LISTEN-ONLY → log every frame to SD.\n3. Confirm frames (e.g. 0x5B3, 0x5C5), then switch to normal mode and\n    poll 0x79B (ISO-TP) 5–10 × per second for pack current, voltage, charge.\n4. GPS UART 115200 on G17/G18; set the RTC from GPS time.\n5. Upload logs over home Wi-Fi.',13)
+open(sys.argv[2]+'.svg','w').write(s.svg())
+render(s.svg(),sys.argv[2]+'.png',W,H)

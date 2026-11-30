@@ -1,5 +1,7 @@
 # Wiring Guide — Biltong Box & EV Car Logger
 
+**Diagrams:** [`diagrams/biltong-box-wiring.png`](diagrams/biltong-box-wiring.png) · [`diagrams/ev-logger-wiring.png`](diagrams/ev-logger-wiring.png)
+
 Every connection for both builds, worked out from the datasheets and schematics
 (see `hardware-inventory.md` for part specs).
 Rule for both builds: **no soldering.** Everything either plugs in, or two wires are joined
@@ -18,12 +20,12 @@ in a WAGO lever connector (written **W#** below).
 | 5 | WAGO 221-412 (2-way) | 10 | ✅ Keep | 7 needed + 3 spare. ⚠ Mouser marks it "business customers only, not shipped to EU/UK consumers" |
 | 6 | WAGO 221-413 (3-way) | 2 | ✅ Keep | 2 needed. Same ⚠ shipping note. Buy extra for mains joins |
 | 7 | WAGO 221-415 (5-way) | 2 | ⚠ **Make it 3** | 3 needed (12V+, GND, 5V park) |
-| 8 | DFR0884 12 V→5 V USB buck | 1 | ❌ **Remove** | The AtomS3 runs from your spare USB adapter instead |
+| 8 | DFR0884 12 V→5 V USB buck | 1 | ✅ Keep | Powers the Biltong AtomS3 from the fan supply (W1/W2) → USB-A→USB-C cable. ⚠ Fan supply must then be ≥ 2.5 A (B1) |
 | 9 | Adafruit 4210 QT cable 100 mm | 3 | ➖ Optional | You already own 5× SparkFun PRT-17257 (500 mm), which is enough |
 | 10 | Adafruit 5385 QT cable 400 mm | 2 | ➖ Optional | Same reason |
 | 11 | U085 Unit CAN | 1 | ✅ **Keep** | EV logger CAN interface, Grove Port B of the CoreS3-SE. Isolated CA-IS3050G |
 | 14 | SparkFun CAB-10087 OBD-II → DB9 | 1 | ✅ Keep | Car-CAN on OBD pins 6/14 → DB9 pins 3/5 |
-| 16 | Adafruit 5385 STEMMA QT cable 400 mm | 1 | ✅ **Add** | Replaces the 500 mm Qwiic cable used on the oil-tank monitor (5 needed: 3 near sensors + 2 for the 1 m run) |
+| 16 | Adafruit 5385 STEMMA QT cable 400 mm | 2 | ✅ Keep | Replaces the 500 mm Qwiic cable used on the oil tank. Use it on a NEAR sensor (port 2); the far run uses 2 × 500 mm = 1.0 m. One spare |
 | 15 | Industrial microSD 16 GB (e.g. SanDisk 467-SDSDQAF3-016G-I, −25…+85 °C; check stock) | 1 | ✅ **Add** | Survives a hot car; ≤ 16 GB is the CoreS3-SE limit |
 | 13 | **K128-SE CoreS3-SE** | 1 | ✅ Keep | EV logger controller: microSD (≤ 16 GB), 16 MB flash, screen, 3 Grove ports. End-of-life but in stock; the full CoreS3 (K128) is a drop-in replacement |
 | 12 | K148 PowerHub Kit (with battery) | 1 | ❌ **Remove** | A spare AtomS3-Lite + the vLinker over Bluetooth does the same job (§2.00). No Li-ion battery in a hot car |
@@ -35,7 +37,8 @@ Removing #1, #9, #10 and #12 saves about **€57.37**; adding #13 costs about �
 | For | Item | Where | Why |
 |---|---|---|---|
 | Biltong | 2× **4-pin PWM fan extension cable** (male ↔ female) | Amazon / PC shop | The Corsair RS120 fans daisy-chain themselves, so **no splitters**. Cut each extension; keep the half whose connector the fan plugs into (the pin end) as a pigtail |
-| Biltong | USB cable for your spare USB adapter → AtomS3 USB-C | Own | Adapter ≥ 1 A |
+| Biltong | **USB-A → USB-C cable** | Any | DFR0884 → AtomS3 |
+| Biltong | **12 V ≥ 2.5 A supply** for fans + DFR0884 (replaces the 1.42 A one) | Any | 1.42 A is too small once the Atom is on it |
 | Biltong | **Thermal cut-off**, DC-rated above the heater current (e.g. 70 °C bimetal), + **inline blade-fuse holder** for the heater circuit | Electrical / car-parts shop | Hardware safety. If the firmware hangs, the relay stays latched ON |
 | EV (PowerHub only — not needed) | **M5Stack A146-B PwrCAN cable** (2 × 50 cm, XT30(2+2) female) | Mouser 170-A146-B | Mates with the PowerHub CAN connector. Red = V, Black = GND, White = CAN-L, Green = CAN-H |
 | EV | **DB9 male → screw-terminal adapter** | Amazon | DB9 end of the CAB-10087 becomes screw terminals: nothing to solder or cap |
@@ -57,7 +60,7 @@ Three separate supplies. Their 0 V sides only meet where noted.
 
  HEATER SUPPLY 12 V 10 A (own) ──► fuse ─► thermal cut-off ─► Relay COM … NO ─► heater pads (§1.5)
 
- SPARE USB ADAPTER (≥ 1 A) ──USB cable──► AtomS3-Lite USB-C
+ FAN SUPPLY W1/W2 ──► DFR0884 12 V→5 V ──USB-A→USB-C cable──► AtomS3-Lite USB-C
  ┌───────────────────────────── AtomS3-Lite ──────────────────────────────┐
  │  own Grove port (G2=SDA, G1=SCL)                         USB-C (power)  │
  └───────┬───────────────────────────────────────────────────────────────┘
@@ -156,7 +159,7 @@ Heater PSU 0V   ─────────────────────�
 |---|---|---|---|
 | B1 | Fan PSU 12 V 1.42 A (own) → W1 / W2 | WAGO 221-415 (cut DC lead) | ⚠ Load: 3 × RS120 at 0.4 A **rated maximum** = 1.2 A + 40 mm fan (~0.05–0.15 A) ≈ 1.3 A of 1.42 A. Real running current is usually well below the rating, but **measure it** (§1.7). If the supply cuts out when all fans start at 100 %, use a 12 V 2 A supply instead. No extra fuse needed: a 1.42 A supply can't overheat the wiring |
 | B1b | Heater PSU 12V+ → fuse → thermal cut-off → relay → pads | Screw plugs / WAGO | ✅ **Fuse required** here: a 10 A supply can overheat thin wire. Size the fuse to the heater wire. Thermal cut-off DC-rated above the heater current |
-| B4 | Spare USB adapter → AtomS3 USB-C | USB cable | ✅ 5 V. Adapter should be **≥ 1 A**: peak ≈ 0.75 A (Wi-Fi + 4 relay coils), limited by the Atom's own 1 A fuse |
+| B4 | W1/W2 → DFR0884 → AtomS3 USB-C | WAGO + USB-A→C cable | ✅ 5 V. Peak ≈ 0.75 A at 5 V ≈ 0.4 A from 12 V. ⚠ With the DFR0884 on it the fan supply carries ≈ 1.7 A: **use a 12 V ≥ 2.5 A fan supply** (1.42 A is too small). The heater supply can't be used: its mains side is switched off by the relay |
 | B5 | AtomS3 on A130 | Plug | ✅ A130 lists AtomS3-Lite as supported. Port A = G38/G39, B = G7/G8, C = G5/G6. **Confirmed:** M5Stack's own A130 example photo shows a unit plugged into the Atom's own Grove port (bottom end, next to USB-C) while seated |
 | B6 | AtomS3 Grove → HUB | HUB's Grove cable | ✅ I2C SDA=G2, SCL=G1. HUB is passive |
 | B7 | HUB → 4Relay | Relay's Grove cable | ✅ 0x26. STM32 I2C pins are 5 V tolerant. Relay coils on 5 V |
