@@ -50,7 +50,7 @@ Removing #1, #9, #10 and #12 saves about **€57.37**; adding #13 costs about �
 
 ```
                          ┌──────────────────────────────┐
-   MAINS 230 V ─────────►│ 12 V 3 A power supply         │
+   MAINS 230 V ─────────►│ 12 V 10 A power supply (own)  │  12V+ ──► 4 A inline fuse ──► W1
                          └──────────┬───────────────────┘
                               12V+  │  0V
                                     ▼
@@ -160,11 +160,12 @@ Mains joins: WAGO 221-413/415 (rated 450 V / 32 A).
 
 | # | From → To | Method | Engineering check |
 |---|---|---|---|
-| B1 | Mains → 12 V PSU | Plug | ✅ Sealed, approved adapter |
-| B2 | PSU 12V+/0V → W1/W2 | Cut DC plug, WAGO 221-415 | ✅ Budget: 4 RS120 × 0.4 A (rated maximum) = 1.6 A + DFR0884 ≈ 0.5 A = 2.1 A, under 3 A. A 2 A supply would be too small |
+| B1 | Mains → 12 V 10 A PSU (already owned) | Plug | ✅ Approved, enclosed supply. Its mains terminals must be covered |
+| B1b | PSU 12V+ → **4 A inline blade fuse** → W1 | Fuse-holder leads in WAGO 221-412 (or the PSU's screw terminal) | ✅ **Required.** A 10 A supply can melt 24–26 AWG fan and pigtail wires before it trips. Normal load ≈ 2.1 A, start-up surge (all fans 100 % at boot) ≈ 2.8 A, so 4 A won't nuisance-blow |
+| B2 | Fuse → W1, PSU 0V → W2 | WAGO 221-415 | ✅ Budget: 4 RS120 × 0.4 A (rated maximum) = 1.6 A + DFR0884 ≈ 0.5 A = 2.1 A, well under 10 A |
 | B3 | W1/W2 → DFR0884 red/black | WAGO | ✅ Input 12 V is inside its 12–24 V range; it has reverse-polarity protection |
 | B4 | DFR0884 USB-A → AtomS3 USB-C | USB-A→C cable | ✅ 5 V. The AtomS3's own 1 A fuse limits the 5 V side. Peak ≈ 0.75 A (Wi-Fi + 4 relay coils) |
-| B5 | AtomS3 on A130 | Plug | ✅ A130 lists AtomS3-Lite as supported. Port A = G38/G39, B = G7/G8, C = G5/G6. Check the Atom's own Grove port is still reachable once seated |
+| B5 | AtomS3 on A130 | Plug | ✅ A130 lists AtomS3-Lite as supported. Port A = G38/G39, B = G7/G8, C = G5/G6. **Confirmed:** M5Stack's own A130 example photo shows a unit plugged into the Atom's own Grove port (bottom end, next to USB-C) while seated |
 | B6 | AtomS3 Grove → HUB | HUB's Grove cable | ✅ I2C SDA=G2, SCL=G1. HUB is passive |
 | B7 | HUB → 4Relay | Relay's Grove cable | ✅ 0x26. STM32 I2C pins are 5 V tolerant. Relay coils on 5 V |
 | B8 | HUB → 4528 → mux | Plug (red cut, §1.4) | ✅ With the red wire on G38 (3.3 V), the mux's 10 kΩ pull-ups go to 3.3 V, not 5 V. **This was the critical fix.** The mux pull-ups are then the only bus pull-ups, so the relay needs G38 HIGH too |
@@ -173,7 +174,7 @@ Mains joins: WAGO 221-413/415 (rated 450 V / 32 A).
 | B11 | Far SHT41 via Qwiic Adapter | 2× 500 mm | ✅ ~1 m with 10 kΩ pull-ups. OK at 100 kHz; drop to 50 kHz if reads fail |
 | B12 | G38 → W3 → mux V+ and SEN0211 | WAGO 221-413 | ✅ Load < 10 mA, within GPIO limits. Use the strongest drive setting. About 100 µF of board capacitors charge in a few ms at switch-on (brief, self-limited). Turn G38 on at boot **before** starting I2C |
 | B13 | Grove-side red stub, Port A/B/C red → W5 | WAGO 221-415 | ✅ All the same 5 V net, parked so nothing bare touches anything. **Never join W5 to W1 (12 V)** |
-| B14 | G7 / G5 → BAT85 → pigtail PWM | 2× 221-412 per channel | ✅ ESP32 LOW → diode pulls fan PWM to ~0.3 V (fan reads LOW). ESP32 HIGH → diode blocks, fan's own pull-up (≤ 5.25 V) makes HIGH. No voltage above 3.3 V reaches the ESP32. Diode rated 30 V, leakage 2 µA, ~10 pF (fine at 25 kHz). If the controller is off, fans run at 100 % — fails safe |
+| B14 | G7 / G5 → BAT85 → pigtail PWM | 2× 221-412 per channel | ✅ ESP32 LOW → diode pulls fan PWM to ~0.3 V (fan reads LOW). ESP32 HIGH → diode blocks, fan's own pull-up (≤ 5.25 V) makes HIGH. No voltage above 3.3 V reaches the ESP32. Diode rated 30 V, leakage 2 µA, ~10 pF (fine at 25 kHz). Worst case sink current: 2 daisy-chained fans × 5 mA (Intel 4-pin spec maximum) = 10 mA, well within the ESP32's sink rating; fan then sees ≈ 0.5–0.6 V, under its 0.8 V LOW threshold. If the controller is off, fans run at 100 % — fails safe |
 | B15 | G8 / G39 → pigtail TACH | 221-412 | ✅ Fan tach is open-collector; ESP32 internal pull-up to 3.3 V. A daisy-chain reports one fan's speed per channel. **Check first** (§1.7 step 3) |
 | B16 | Port B black → W2 | WAGO | ✅ Return path for the PWM/tach signals. Grounds are already common through the DFR0884 (non-isolated) |
 | B17 | Pigtail +12 V / GND → W1 / W2 | WAGO | ✅ Fans powered directly from the PSU. 2 fans × 0.4 A = 0.8 A through each pigtail and through fan 1's daisy-chain plug: fine for 4-pin fan connectors |
@@ -183,7 +184,8 @@ Mains joins: WAGO 221-413/415 (rated 450 V / 32 A).
 | B20 | Relay contacts → mains loads | Screw plugs | ✅ 10 A / 250 V AC. Fuse each load. Thermal cut-off in series with the heater. Plastic enclosure, mains kept away from low voltage |
 | B21 | SEN0211 clamp → one live conductor | Clip-on | ✅ Single conductor only (clamping a whole cable reads ~0). Range 0–20 A |
 
-**WAGO count (Biltong):** 3× 221-415 (W1, W2, W5), 2× 221-413 (W3, W4), 7× 221-412 (W6–W12), plus mains joins.
+**WAGO count (Biltong low voltage):** 3× 221-415 (W1, W2, W5), 2× 221-413 (W3, W4), 8× 221-412 (W6–W12 + fuse holder) — matches the basket (10/2/3).
+**Mains joins are extra:** about 4 per load (L to thermal cut-off, cut-off to relay, N, PE). Buy 221-412/413 locally for these.
 
 **Thin wires in WAGOs:** Grove, Qwiic and diode legs are at or below the 0.14–0.2 mm² minimum.
 Strip **22 mm**, fold the bare end back on itself so it's doubled to 11 mm, insert fully, then tug-test.
@@ -242,7 +244,7 @@ The vLinker over Bluetooth only updated every 1–2 s, so the logger reads the C
 | # | Connection | Check |
 |---|---|---|
 | L1 | Car socket → USB-C charger → CoreS3-SE | ✅ 5 V. CoreS3-SE draws ~0.17 A. Grove ports can supply up to 0.68 A on USB power: U085 + GPS ≈ 0.1–0.15 A. The socket is live only with the car on, so no 12 V battery drain. No internal battery on the SE, so the logger stops when the car stops |
-| L2 | U085 → Port B | ✅ Plug-in. Yellow = CAN TX = **G9**, White = CAN RX = **G8** (from the U085 and CoreS3-SE pin maps) |
+| L2 | U085 → Port B | ✅ Plug-in. Yellow = CAN TX = **G9**, White = CAN RX = **G8** (from the U085 and CoreS3-SE pin maps). U085 schematic: transceiver logic side powered from its own 3.3 V regulator, so RX back to the ESP32 is **3.3 V logic** |
 | L3 | U190 → Port C | ✅ Plug-in. Port C is the UART port: G17 = TX → GPS RX, G18 = RX ← GPS TX. 115200 8N1 |
 | L4 | U085 → car | ✅ CA-IS3050G **isolated** transceiver with fuses, TVS and gas discharge protection, ±12 V common mode. No termination fitted — correct, the car bus is already terminated. Terminal pin 1 (GND/shield) to OBD pin 5 as the CAN reference |
 | L5 | OBD pins | ✅ CAB-10087 maps OBD 6→DB9 3 (CAN-H), 14→5 (CAN-L), 5→1 (signal GND). DB9 pin 9 (OBD 16, always-on 12 V) stays empty |
@@ -380,7 +382,6 @@ LeafSpy covers 2011+.
 
 1. Fan PWM pull-up voltage and tach type: measure (§1.7 step 3).
 2. Relay COM/NO pin pairs: continuity test (§1.7 step 1).
-3. Whether the AtomS3's own Grove port is reachable while seated on the A130.
-4. GPS RX/TX orientation: swap in firmware if there's no data.
-5. Whether the A146-B has XT30 on both ends: cut in half if so.
-6. Your car's CAN bit rate and whether its OBD port is behind a gateway.
+3. GPS RX/TX orientation: swap in firmware if there's no data.
+4. Whether the A146-B has XT30 on both ends: cut in half if so.
+5. Your car's CAN bit rate and whether its OBD port is behind a gateway.
