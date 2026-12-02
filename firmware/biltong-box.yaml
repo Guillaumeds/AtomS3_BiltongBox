@@ -4,7 +4,7 @@
 #   Fan PWM ch 2 (RS120 #3 + 40 mm) . G5  (Port C yellow, through BAT85)
 #   Fan tach ch 1 / ch 2 ............ G8 (Port B white) / G39 (Port A white), 2 pulses per revolution
 #   Sensor-branch 3.3 V feed ........ G38 (Port A yellow), driven HIGH before I2C starts
-#   I2C (Atom's own Grove → HUB) ..... SDA G2, SCL G1, 100 kHz
+#   I2C (Atom's own Grove → HUB) ..... SDA G2, SCL G1, 50 kHz
 #     PCA9548 mux 0x70, ports 0-3 → SHT41 #1-#4 (0x44 each; #4 = far one via the Qwiic Adapter)
 #
 # Updates are pulled over Wi-Fi from ${api_base}/firmware/manifest.json (GitHub Pages),
@@ -86,8 +86,9 @@ i2c:
   id: bus_main
   sda: GPIO2
   scl: GPIO1
-  frequency: 100kHz
-  scan: false
+  # 50 kHz: the far SHT41 hangs on ~1 m of thin Qwiic cable (wiring guide B11: drop to 50 kHz if reads fail).
+  frequency: 50kHz
+  scan: true
 
 tca9548a:
   - id: mux
@@ -285,7 +286,7 @@ text_sensor:
     web_server:
       sorting_group_id: grp_system
     lambda: return {"${fw_version}"};
-    update_interval: never
+    update_interval: 60s
   - platform: wifi_info
     ip_address:
       name: IP address
