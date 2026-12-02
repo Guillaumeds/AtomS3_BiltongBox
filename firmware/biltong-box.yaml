@@ -1,9 +1,11 @@
 # Biltong Box controller — M5Stack AtomS3-Lite (ESP32-S3) on an A130 Port ABC base.
-# Stage 1: fans only (wiring guide §1.3, pin map §1.8).
+# Fans (wiring guide §1.3) and SHT41 sensors (§1.2, §1.4); pin map §1.8.
 #   Fan PWM ch 1 (RS120 #1 + #2) .... G7  (Port B yellow, through BAT85, stripe toward the ESP32)
 #   Fan PWM ch 2 (RS120 #3 + 40 mm) . G5  (Port C yellow, through BAT85)
 #   Fan tach ch 1 / ch 2 ............ G8 (Port B white) / G39 (Port A white), 2 pulses per revolution
-#   Sensor-branch 3.3 V feed ........ G38 (Port A yellow), driven HIGH (needed later for I2C)
+#   Sensor-branch 3.3 V feed ........ G38 (Port A yellow), driven HIGH before I2C starts
+#   I2C (Atom's own Grove → HUB) ..... SDA G2, SCL G1, 100 kHz
+#     PCA9548 mux 0x70, ports 0-3 → SHT41 #1-#4 (0x44 each; #4 = far one via the Qwiic Adapter)
 #
 # Updates are pulled over Wi-Fi from ${api_base}/firmware/manifest.json (GitHub Pages),
 # every 5 minutes, at boot, and when the front button is pressed.
@@ -25,10 +27,20 @@ esphome:
     name: guillaumeds.biltong-box
     version: ${fw_version}
   on_boot:
-    priority: -100
-    then:
-      - delay: 60s
-      - script.execute: check_update
+    # G38 feeds 3.3 V to the mux and SHT41 boards (and sets the I2C pull-up level), so it must be
+    # HIGH before the I2C bus starts (bus setup priority 1000). Strongest drive, then 50 ms to settle.
+    - priority: 1100
+      then:
+        - lambda: |-
+            gpio_reset_pin(GPIO_NUM_38);
+            gpio_set_direction(GPIO_NUM_38, GPIO_MODE_OUTPUT);
+            gpio_set_drive_capability(GPIO_NUM_38, GPIO_DRIVE_CAP_3);
+            gpio_set_level(GPIO_NUM_38, 1);
+            delay(50);
+    - priority: -100
+      then:
+        - delay: 60s
+        - script.execute: check_update
 
 esp32:
   board: esp32-s3-devkitc-1
@@ -59,6 +71,37 @@ improv_serial:
 web_server:
   port: 80
   version: 3
+  sorting_groups:
+    - id: grp_fans
+      name: Fans
+      sorting_weight: 10
+    - id: grp_climate
+      name: Temperature & humidity
+      sorting_weight: 20
+    - id: grp_system
+      name: System
+      sorting_weight: 30
+
+i2c:
+  id: bus_main
+  sda: GPIO2
+  scl: GPIO1
+  frequency: 100kHz
+  scan: false
+
+tca9548a:
+  - id: mux
+    i2c_id: bus_main
+    address: 0x70
+    channels:
+      - bus_id: mux_ch0
+        channel: 0
+      - bus_id: mux_ch1
+        channel: 1
+      - bus_id: mux_ch2
+        channel: 2
+      - bus_id: mux_ch3
+        channel: 3
 
 http_request:
   verify_ssl: true
@@ -71,6 +114,8 @@ update:
   - platform: http_request
     id: fw_update
     name: Firmware
+    web_server:
+      sorting_group_id: grp_system
     source: ${api_base}/firmware/manifest.json
     update_interval: 6h
 
@@ -83,17 +128,6 @@ globals:
     type: uint32_t
     restore_value: false
     initial_value: "0"
-
-# G38 = 3.3 V feed for the mux / SHT41 pull-ups (wiring guide §1.4). Harmless while nothing is on it.
-switch:
-  - platform: gpio
-    id: sensor_3v3
-    name: Sensor 3.3 V feed
-    internal: true
-    restore_mode: ALWAYS_ON
-    pin:
-      number: GPIO38
-      drive_strength: 40mA
 
 # Fan PWM, 25 kHz. Not inverted: ESP32 LOW pulls the fan's PWM line low through the diode,
 # ESP32 HIGH lets the fan's own pull-up make it high, so duty = fan speed.
@@ -112,12 +146,16 @@ fan:
   - platform: speed
     id: fan_ch1
     name: Fans 1+2 (RS120 #1, #2)
+    web_server:
+      sorting_group_id: grp_fans
     output: pwm_ch1
     speed_count: 100
     restore_mode: RESTORE_DEFAULT_OFF
   - platform: speed
     id: fan_ch2
     name: Fans 3+4 (RS120 #3, 40 mm)
+    web_server:
+      sorting_group_id: grp_fans
     output: pwm_ch2
     speed_count: 100
     restore_mode: RESTORE_DEFAULT_OFF
@@ -128,6 +166,8 @@ sensor:
   - platform: pulse_counter
     id: rpm_ch1
     name: Fans 1+2 speed
+    web_server:
+      sorting_group_id: grp_fans
     pin:
       number: GPIO8
       mode:
@@ -142,6 +182,8 @@ sensor:
   - platform: pulse_counter
     id: rpm_ch2
     name: Fans 3+4 speed
+    web_server:
+      sorting_group_id: grp_fans
     pin:
       number: GPIO39
       mode:
@@ -154,39 +196,121 @@ sensor:
     filters:
       - multiply: 0.5
 
+  # SHT41 temperature / humidity, one per mux port (0x44 can't share a bus segment).
+  - platform: sht4x
+    i2c_id: mux_ch0
+    address: 0x44
+    update_interval: 30s
+    temperature:
+      name: SHT41 #1 temperature
+      accuracy_decimals: 1
+      web_server:
+        sorting_group_id: grp_climate
+        sorting_weight: 0
+    humidity:
+      name: SHT41 #1 humidity
+      accuracy_decimals: 1
+      web_server:
+        sorting_group_id: grp_climate
+        sorting_weight: 1
+  - platform: sht4x
+    i2c_id: mux_ch1
+    address: 0x44
+    update_interval: 30s
+    temperature:
+      name: SHT41 #2 temperature
+      accuracy_decimals: 1
+      web_server:
+        sorting_group_id: grp_climate
+        sorting_weight: 2
+    humidity:
+      name: SHT41 #2 humidity
+      accuracy_decimals: 1
+      web_server:
+        sorting_group_id: grp_climate
+        sorting_weight: 3
+  - platform: sht4x
+    i2c_id: mux_ch2
+    address: 0x44
+    update_interval: 30s
+    temperature:
+      name: SHT41 #3 temperature
+      accuracy_decimals: 1
+      web_server:
+        sorting_group_id: grp_climate
+        sorting_weight: 4
+    humidity:
+      name: SHT41 #3 humidity
+      accuracy_decimals: 1
+      web_server:
+        sorting_group_id: grp_climate
+        sorting_weight: 5
+  - platform: sht4x
+    i2c_id: mux_ch3
+    address: 0x44
+    update_interval: 30s
+    temperature:
+      name: SHT41 #4 (far) temperature
+      accuracy_decimals: 1
+      web_server:
+        sorting_group_id: grp_climate
+        sorting_weight: 6
+    humidity:
+      name: SHT41 #4 (far) humidity
+      accuracy_decimals: 1
+      web_server:
+        sorting_group_id: grp_climate
+        sorting_weight: 7
+
   - platform: wifi_signal
     id: wifi_rssi
     name: Wi-Fi signal
+    web_server:
+      sorting_group_id: grp_system
     update_interval: 30s
 
   - platform: uptime
     name: Uptime
+    web_server:
+      sorting_group_id: grp_system
 
 text_sensor:
   - platform: version
     name: ESPHome version
+    web_server:
+      sorting_group_id: grp_system
     hide_timestamp: true
   - platform: template
     name: Firmware version
+    web_server:
+      sorting_group_id: grp_system
     lambda: return {"${fw_version}"};
     update_interval: never
   - platform: wifi_info
     ip_address:
       name: IP address
+      web_server:
+        sorting_group_id: grp_system
 
 button:
   - platform: template
     name: Check for firmware update now
+    web_server:
+      sorting_group_id: grp_system
     on_press:
       - script.execute: check_update
   - platform: restart
     name: Restart
+    web_server:
+      sorting_group_id: grp_system
 
 # Front button: short press = check for a firmware update now.
 binary_sensor:
   - platform: gpio
     id: front_button
     name: Button
+    web_server:
+      sorting_group_id: grp_system
     pin:
       number: GPIO41
       inverted: true
