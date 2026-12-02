@@ -7,6 +7,7 @@ No tokens or secrets are needed.
 
 ## 1. One-time GitHub settings
 
+- Repo **Settings → General → Default branch → `main`** (Pages only deploys from the default branch).
 - Repo **Settings → Pages → Build and deployment → Source: GitHub Actions**.
 - Optional: **Settings → Secrets and variables → Actions → New repository secret** `AP_PASSWORD`
   = password for the fallback hotspot `Biltong-Box-Setup`. Without it the password is `biltong-setup`.
