@@ -1,0 +1,74 @@
+name: Build & deploy
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: build-deploy-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  ESPHOME_VERSION: "2026.9.1"
+  BASE_URL: "https://guillaumeds.github.io/AtomS3_BiltongBox"
+
+jobs:
+  firmware:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.platformio
+            firmware/.esphome
+          key: esphome-${{ env.ESPHOME_VERSION }}-${{ hashFiles('firmware/biltong-box.yaml') }}
+          restore-keys: esphome-${{ env.ESPHOME_VERSION }}-
+      - name: Install ESPHome
+        run: pip install "esphome==${ESPHOME_VERSION}"
+      - name: Version
+        run: echo "FW_VERSION=$(date -u +%Y.%m.%d).${{ github.run_number }}" >> "$GITHUB_ENV"
+      - name: Compile
+        env:
+          AP_PASSWORD: ${{ secrets.AP_PASSWORD }}
+        run: |
+          args=(-s fw_version "$FW_VERSION" -s api_base "$BASE_URL")
+          if [ -n "$AP_PASSWORD" ]; then args+=(-s ap_password "$AP_PASSWORD"); fi
+          esphome "${args[@]}" compile firmware/biltong-box.yaml
+      - name: Package firmware + manifest
+        run: python3 tools/make_manifest.py firmware/.esphome/build dist/firmware "$FW_VERSION" "$BASE_URL"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: biltong-box-firmware-${{ env.FW_VERSION }}
+          path: dist/firmware
+          if-no-files-found: error
+
+  # Publishes the install page and firmware to GitHub Pages. The Atom pulls updates from there.
+  # One-time: repo Settings -> Pages -> Source: "GitHub Actions".
+  deploy:
+    needs: firmware
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: biltong-box-firmware-*
+          path: site/firmware
+          merge-multiple: true
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deployment
+        uses: actions/deploy-pages@v4

@@ -1,0 +1,49 @@
+# Firmware setup and updates
+
+Firmware: ESPHome, `firmware/biltong-box.yaml`. GitHub Actions compiles it on every push.
+Pushes to `main` also publish the install page and the firmware to GitHub Pages:
+<https://guillaumeds.github.io/AtomS3_BiltongBox/>. The Atom downloads its updates from there over Wi-Fi.
+No tokens or secrets are needed.
+
+## 1. One-time GitHub settings
+
+- Repo **Settings → Pages → Build and deployment → Source: GitHub Actions**.
+- Optional: **Settings → Secrets and variables → Actions → New repository secret** `AP_PASSWORD`
+  = password for the fallback hotspot `Biltong-Box-Setup`. Without it the password is `biltong-setup`.
+  This repository is public, so the default password is visible to anyone.
+
+Then re-run the latest workflow on `main` (Actions → *Build & deploy* → *Run workflow*) so the page goes live.
+
+## 2. First install (once, over USB, from any laptop whose USB isn't blocked)
+
+Needs Chrome or Edge and a USB-C **data** cable. The fans can stay wired: with the Atom
+unpowered or resetting, the fans just run at full speed.
+
+1. Open <https://guillaumeds.github.io/AtomS3_BiltongBox/> and press *Connect & install*.
+2. Pick the port (often "USB JTAG/serial debug unit"), choose *Install*, allow the erase.
+3. When it finishes, choose *Connect to Wi-Fi* and enter the home Wi-Fi.
+   If that isn't offered: join the hotspot `Biltong-Box-Setup` from a phone and pick the home network.
+4. Unplug from the laptop and power it from the DFR0884 as normal.
+
+If the browser can't see the board, hold the reset button ~2 s until the LED turns green, then retry.
+
+## 3. Updates (from your own laptop, no USB)
+
+Edit, commit, push to `main`. About 3–5 minutes later the build is published; the Atom checks
+every 5 minutes, at boot and when you press its front button (or *Check for firmware update now*
+on its page), then installs and restarts by itself. GitHub Pages may cache the manifest for up to 10 minutes.
+
+## 4. Control page
+
+On the home Wi-Fi: <http://biltong-box.local/> (or the Atom's IP address, shown on the same page and
+in your router). It has a speed slider for each fan channel, the measured RPM, and the firmware version.
+
+Status LED: blue fast blink = joining Wi-Fi; purple slow blink = hotspot on; a short blink every
+5 s = connected (green good, yellow OK, orange weak, red very weak signal).
+
+## 5. Fan test (wiring guide §1.7 step 6)
+
+1. Turn on each channel at 30 %, 60 %, 100 %: the speed should change, and the RPM should be
+   sensible (RS120 tops out near 2100 rpm).
+2. At very low speed or *off*, the RS120 Zero RPM mode stops the fans; RPM reads 0.
+3. RPM erratic or about double: both daisy-chained tachs are joined; ignore the tach on that channel.
