@@ -69,8 +69,8 @@ jobs:
           pattern: biltong-box-firmware-*
           path: site/firmware
           merge-multiple: true
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v4
         with:
           path: site
       - id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
