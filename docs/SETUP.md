@@ -7,8 +7,9 @@ No tokens or secrets are needed.
 
 ## 1. One-time GitHub settings
 
-- Repo **Settings → General → Default branch → `main`** (Pages only deploys from the default branch).
-- Repo **Settings → Pages → Build and deployment → Source: GitHub Actions**.
+- Repo **Settings → General → Default branch → `main`**.
+- Repo **Settings → Pages → Build and deployment → Source: Deploy from a branch → `gh-pages` / `(root)` → Save**
+  (the `gh-pages` branch appears after the first build on `main`).
 - Optional: **Settings → Secrets and variables → Actions → New repository secret** `AP_PASSWORD`
   = password for the fallback hotspot `Biltong-Box-Setup`. Without it the password is `biltong-setup`.
   This repository is public, so the default password is visible to anyone.

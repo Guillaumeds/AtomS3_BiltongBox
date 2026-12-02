@@ -3,7 +3,7 @@
 - Hardware and wiring: `docs/hardware-inventory.md`, `docs/wiring-guide.md` (pin map §1.8).
   Firmware setup and OTA: `docs/SETUP.md`.
 - Firmware is ESPHome (`firmware/biltong-box.yaml`). It cannot be compiled from the Claude Code
-  cloud sandbox; let GitHub Actions compile it (every push builds; `main` also deploys to GitHub Pages).
+  cloud sandbox; let GitHub Actions compile it (every push builds; `main` also publishes to the `gh-pages` branch, served by GitHub Pages).
 - Pinned ESPHome version lives in the workflow (`ESPHOME_VERSION`).
 - The device pulls OTA updates from `https://guillaumeds.github.io/AtomS3_BiltongBox/firmware/manifest.json`.
   Never commit secrets: the repo is public.
