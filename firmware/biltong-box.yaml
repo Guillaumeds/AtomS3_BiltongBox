@@ -145,7 +145,7 @@ output:
 fan:
   - platform: speed
     id: fan_ch1
-    name: Fans 1+2 (RS120 #1, #2)
+    name: "Fans 1+2 (RS120 #1, #2)"
     web_server:
       sorting_group_id: grp_fans
     output: pwm_ch1
@@ -153,7 +153,7 @@ fan:
     restore_mode: RESTORE_DEFAULT_OFF
   - platform: speed
     id: fan_ch2
-    name: Fans 3+4 (RS120 #3, 40 mm)
+    name: "Fans 3+4 (RS120 #3, 40 mm)"
     web_server:
       sorting_group_id: grp_fans
     output: pwm_ch2
@@ -202,13 +202,13 @@ sensor:
     address: 0x44
     update_interval: 30s
     temperature:
-      name: SHT41 #1 temperature
+      name: "SHT41 #1 temperature"
       accuracy_decimals: 1
       web_server:
         sorting_group_id: grp_climate
         sorting_weight: 0
     humidity:
-      name: SHT41 #1 humidity
+      name: "SHT41 #1 humidity"
       accuracy_decimals: 1
       web_server:
         sorting_group_id: grp_climate
@@ -218,13 +218,13 @@ sensor:
     address: 0x44
     update_interval: 30s
     temperature:
-      name: SHT41 #2 temperature
+      name: "SHT41 #2 temperature"
       accuracy_decimals: 1
       web_server:
         sorting_group_id: grp_climate
         sorting_weight: 2
     humidity:
-      name: SHT41 #2 humidity
+      name: "SHT41 #2 humidity"
       accuracy_decimals: 1
       web_server:
         sorting_group_id: grp_climate
@@ -234,13 +234,13 @@ sensor:
     address: 0x44
     update_interval: 30s
     temperature:
-      name: SHT41 #3 temperature
+      name: "SHT41 #3 temperature"
       accuracy_decimals: 1
       web_server:
         sorting_group_id: grp_climate
         sorting_weight: 4
     humidity:
-      name: SHT41 #3 humidity
+      name: "SHT41 #3 humidity"
       accuracy_decimals: 1
       web_server:
         sorting_group_id: grp_climate
@@ -250,13 +250,13 @@ sensor:
     address: 0x44
     update_interval: 30s
     temperature:
-      name: SHT41 #4 (far) temperature
+      name: "SHT41 #4 (far) temperature"
       accuracy_decimals: 1
       web_server:
         sorting_group_id: grp_climate
         sorting_weight: 6
     humidity:
-      name: SHT41 #4 (far) humidity
+      name: "SHT41 #4 (far) humidity"
       accuracy_decimals: 1
       web_server:
         sorting_group_id: grp_climate
