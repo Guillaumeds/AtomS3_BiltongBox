@@ -39,7 +39,13 @@ jobs:
         run: |
           args=(-s fw_version "$FW_VERSION" -s api_base "$BASE_URL")
           if [ -n "$AP_PASSWORD" ]; then args+=(-s ap_password "$AP_PASSWORD"); fi
-          esphome "${args[@]}" compile firmware/biltong-box.yaml
+          set -o pipefail
+          if ! esphome "${args[@]}" compile firmware/biltong-box.yaml 2>&1 | tee /tmp/build.log; then
+            # Surface the error as an annotation (readable without signing in to the logs).
+            tail -60 /tmp/build.log | sed 's/%/%25/g' | tr '\n' '\r' | sed 's/\r/%0A/g' | sed 's/^/::error title=ESPHome::/'
+            echo
+            exit 1
+          fi
       - name: Package firmware + manifest
         run: python3 tools/make_manifest.py firmware/.esphome/build dist/firmware "$FW_VERSION" "$BASE_URL"
       - uses: actions/upload-artifact@v4
