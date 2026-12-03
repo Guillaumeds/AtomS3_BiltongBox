@@ -740,6 +740,23 @@ interval:
           s.fan2 = id(fan_ch2).state ? (uint8_t) id(fan_ch2).speed : 0;
           s.flags = ((id(relay_bits) & 0x01) ? 1 : 0) | (id(drying).state ? 2 : 0);
           biltong::add_sample(s);
+  # An SHT41 that didn't answer at start-up is marked failed and never polled again.
+  # Retry those every 30 s so a sensor that was slow to power up (or reconnected) comes back by itself.
+  - interval: 30s
+    then:
+      - lambda: |-
+          sht4x::SHT4XComponent *shts[4] = {id(sht_1), id(sht_2), id(sht_3), id(sht_4)};
+          for (int i = 0; i < 4; i++) {
+            if (!shts[i]->is_failed()) continue;
+            shts[i]->reset_to_construction_state();
+            shts[i]->call();   // runs setup again (fails again if still not answering)
+            if (!shts[i]->is_failed()) {
+              shts[i]->call(); // setup done → normal running state
+              ESP_LOGW("sht", "Sensor %d answered again and is back in use", i + 1);
+            } else {
+              ESP_LOGW("sht", "Sensor %d still not answering (mux port %d)", i + 1, i);
+            }
+          }
   # Drying control loop.
   - interval: 5s
     then:
