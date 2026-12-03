@@ -8,8 +8,15 @@
 #     PCA9548 mux 0x70, ports 0-3 → SHT41 #1-#4 (0x44 each; #4 = far one via the Qwiic Adapter)
 #     4Relay U097 0x26 on the main bus: reg 0x10 = 1 (LEDs follow relays), reg 0x11 bit 0 = relay 1 … bit 3 = relay 4 (checked on the hardware)
 #   Relay 1 switches the heater PSU's mains. Its inrush current can weld the contacts if it's switched
-#   often, so relay 1 never blinks, waits 2 min after OFF before it can go ON again, and turns itself
-#   OFF after 10 min (test-stage safety until the thermostat logic exists).
+#   often, so relay 1 never blinks and waits 2 min after OFF before it can go ON again.
+#
+# Drying control (every 5 s, "Drying" switch on):
+#   Fan 1 (channel 1) always runs at its set speed, also when Drying is off: air must always flow.
+#   Heater (relay 1): ON when the average temperature drops below "Temperature min",
+#                     OFF when it rises above "Temperature max" (holds its state in between).
+#   Fan 2 (channel 2): ON at its set speed when the average humidity rises above "Humidity max",
+#                     OFF when it drops below "Humidity min".
+#   The average uses every SHT41 that has reported in the last 2 min. No valid reading → heater OFF.
 #
 # Updates are pulled over Wi-Fi from ${api_base}/firmware/manifest.json (GitHub Pages),
 # every 5 minutes, at boot, and when the front button is pressed.
@@ -83,12 +90,18 @@ web_server:
   port: 80
   version: 3
   sorting_groups:
+    - id: grp_control
+      name: Drying control
+      sorting_weight: 1
+    - id: grp_settings
+      name: Settings
+      sorting_weight: 2
     - id: grp_fans
       name: Fans
       sorting_weight: 10
     - id: grp_relays
-      name: Relays
-      sorting_weight: 15
+      name: Relay test (relays 2-4)
+      sorting_weight: 40
     - id: grp_climate
       name: Temperature & humidity
       sorting_weight: 20
@@ -158,10 +171,11 @@ globals:
     initial_value: "0"
 
 switch:
-  # Relay 1 = heater PSU mains. Plain ON/OFF only (see header): 2 min lockout after OFF, auto-OFF after 10 min.
+  # Relay 1 = heater PSU mains, switched only by the drying control (see header). 2 min lockout after OFF.
   - platform: template
     id: relay1
     name: "Relay 1 (heater)"
+    internal: true
     restore_mode: ALWAYS_OFF
     lambda: return id(relay_bits) & 0x01;
     turn_on_action:
@@ -174,16 +188,11 @@ switch:
           }
           id(relay_bits) |= 0x01;
           id(relay_unit).write_byte(0x11, id(relay_bits));
-          id(relay1_auto_off).execute();
     turn_off_action:
       - lambda: |-
           if (id(relay_bits) & 0x01) id(relay1_off_at) = millis();
           id(relay_bits) &= ~0x01;
           id(relay_unit).write_byte(0x11, id(relay_bits));
-          id(relay1_auto_off).stop();
-    web_server:
-      sorting_group_id: grp_relays
-      sorting_weight: 0
   - platform: template
     id: relay2
     name: "Relay 2 (empty)"
@@ -272,6 +281,19 @@ switch:
       sorting_group_id: grp_relays
       sorting_weight: 9
 
+  # Master switch for the drying control. Remembers its state through a power cut.
+  - platform: template
+    id: drying
+    name: Drying
+    icon: mdi:power
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_OFF
+    on_turn_off:
+      - script.execute: control_step
+    web_server:
+      sorting_group_id: grp_control
+      sorting_weight: 0
+
 # Fan PWM, 25 kHz. Not inverted: ESP32 LOW pulls the fan's PWM line low through the diode,
 # ESP32 HIGH lets the fan's own pull-up make it high, so duty = fan speed.
 # 0 % holds the line LOW: the RS120 Zero RPM mode then stops the fans.
@@ -288,27 +310,25 @@ output:
 fan:
   - platform: speed
     id: fan_ch1
-    name: "Fans 1+2 (RS120 #1, #2)"
-    web_server:
-      sorting_group_id: grp_fans
+    name: "Fan 1"
+    internal: true
     output: pwm_ch1
     speed_count: 100
-    restore_mode: RESTORE_DEFAULT_OFF
+    restore_mode: ALWAYS_ON
   - platform: speed
     id: fan_ch2
-    name: "Fans 3+4 (RS120 #3, 40 mm)"
-    web_server:
-      sorting_group_id: grp_fans
+    name: "Fan 2"
+    internal: true
     output: pwm_ch2
     speed_count: 100
-    restore_mode: RESTORE_DEFAULT_OFF
+    restore_mode: ALWAYS_OFF
 
 sensor:
   # Tach: open collector, pulled up to 3.3 V inside the ESP32. pulse_counter reports pulses/min;
   # 2 pulses per revolution -> × 0.5 = rpm. With daisy-chained fans this is one fan's speed.
   - platform: pulse_counter
     id: rpm_ch1
-    name: Fans 1+2 speed
+    name: Fan 1 measured speed
     web_server:
       sorting_group_id: grp_fans
     pin:
@@ -324,7 +344,7 @@ sensor:
       - multiply: 0.5
   - platform: pulse_counter
     id: rpm_ch2
-    name: Fans 3+4 speed
+    name: Fan 2 measured speed
     web_server:
       sorting_group_id: grp_fans
     pin:
@@ -345,14 +365,20 @@ sensor:
     address: 0x44
     update_interval: 30s
     temperature:
+      id: t1
       name: "SHT41 #1 temperature"
       accuracy_decimals: 1
+      filters:
+        - timeout: 2min   # no reading for 2 min → NaN, so it drops out of the average
       web_server:
         sorting_group_id: grp_climate
         sorting_weight: 0
     humidity:
+      id: h1
       name: "SHT41 #1 humidity"
       accuracy_decimals: 1
+      filters:
+        - timeout: 2min   # no reading for 2 min → NaN, so it drops out of the average
       web_server:
         sorting_group_id: grp_climate
         sorting_weight: 1
@@ -361,14 +387,20 @@ sensor:
     address: 0x44
     update_interval: 30s
     temperature:
+      id: t2
       name: "SHT41 #2 temperature"
       accuracy_decimals: 1
+      filters:
+        - timeout: 2min   # no reading for 2 min → NaN, so it drops out of the average
       web_server:
         sorting_group_id: grp_climate
         sorting_weight: 2
     humidity:
+      id: h2
       name: "SHT41 #2 humidity"
       accuracy_decimals: 1
+      filters:
+        - timeout: 2min   # no reading for 2 min → NaN, so it drops out of the average
       web_server:
         sorting_group_id: grp_climate
         sorting_weight: 3
@@ -377,14 +409,20 @@ sensor:
     address: 0x44
     update_interval: 30s
     temperature:
+      id: t3
       name: "SHT41 #3 temperature"
       accuracy_decimals: 1
+      filters:
+        - timeout: 2min   # no reading for 2 min → NaN, so it drops out of the average
       web_server:
         sorting_group_id: grp_climate
         sorting_weight: 4
     humidity:
+      id: h3
       name: "SHT41 #3 humidity"
       accuracy_decimals: 1
+      filters:
+        - timeout: 2min   # no reading for 2 min → NaN, so it drops out of the average
       web_server:
         sorting_group_id: grp_climate
         sorting_weight: 5
@@ -393,17 +431,47 @@ sensor:
     address: 0x44
     update_interval: 30s
     temperature:
+      id: t4
       name: "SHT41 #4 (far) temperature"
       accuracy_decimals: 1
+      filters:
+        - timeout: 2min   # no reading for 2 min → NaN, so it drops out of the average
       web_server:
         sorting_group_id: grp_climate
         sorting_weight: 6
     humidity:
+      id: h4
       name: "SHT41 #4 (far) humidity"
       accuracy_decimals: 1
+      filters:
+        - timeout: 2min   # no reading for 2 min → NaN, so it drops out of the average
       web_server:
         sorting_group_id: grp_climate
         sorting_weight: 7
+
+  # Averages used by the drying control.
+  - platform: template
+    id: avg_temp
+    name: Box temperature (average)
+    unit_of_measurement: °C
+    device_class: temperature
+    state_class: measurement
+    accuracy_decimals: 1
+    update_interval: never
+    web_server:
+      sorting_group_id: grp_control
+      sorting_weight: 2
+  - platform: template
+    id: avg_hum
+    name: Box humidity (average)
+    unit_of_measurement: "%"
+    device_class: humidity
+    state_class: measurement
+    accuracy_decimals: 1
+    update_interval: never
+    web_server:
+      sorting_group_id: grp_control
+      sorting_weight: 3
 
   - platform: wifi_signal
     id: wifi_rssi
@@ -417,7 +485,119 @@ sensor:
     web_server:
       sorting_group_id: grp_system
 
+number:
+  - platform: template
+    id: t_min
+    name: "Temperature min (heater ON below)"
+    icon: mdi:thermometer-chevron-down
+    unit_of_measurement: "°C"
+    min_value: 5
+    max_value: 70
+    step: 0.5
+    initial_value: 25
+    optimistic: true
+    restore_value: true
+    mode: box
+    on_value:
+      - script.execute: control_step
+    web_server:
+      sorting_group_id: grp_settings
+      sorting_weight: 0
+  - platform: template
+    id: t_max
+    name: "Temperature max (heater OFF above)"
+    icon: mdi:thermometer-chevron-up
+    unit_of_measurement: "°C"
+    min_value: 5
+    max_value: 70
+    step: 0.5
+    initial_value: 30
+    optimistic: true
+    restore_value: true
+    mode: box
+    on_value:
+      - script.execute: control_step
+    web_server:
+      sorting_group_id: grp_settings
+      sorting_weight: 1
+  - platform: template
+    id: h_min
+    name: "Humidity min (fan 2 OFF below)"
+    icon: mdi:water-minus
+    unit_of_measurement: "%"
+    min_value: 0
+    max_value: 100
+    step: 1
+    initial_value: 50
+    optimistic: true
+    restore_value: true
+    mode: box
+    on_value:
+      - script.execute: control_step
+    web_server:
+      sorting_group_id: grp_settings
+      sorting_weight: 2
+  - platform: template
+    id: h_max
+    name: "Humidity max (fan 2 ON above)"
+    icon: mdi:water-plus
+    unit_of_measurement: "%"
+    min_value: 0
+    max_value: 100
+    step: 1
+    initial_value: 60
+    optimistic: true
+    restore_value: true
+    mode: box
+    on_value:
+      - script.execute: control_step
+    web_server:
+      sorting_group_id: grp_settings
+      sorting_weight: 3
+  - platform: template
+    id: fan1_speed
+    name: "Fan 1 speed (always on)"
+    icon: mdi:fan
+    unit_of_measurement: "%"
+    min_value: 20
+    max_value: 100
+    step: 5
+    initial_value: 40
+    optimistic: true
+    restore_value: true
+    mode: box
+    on_value:
+      - script.execute: control_step
+    web_server:
+      sorting_group_id: grp_settings
+      sorting_weight: 4
+  - platform: template
+    id: fan2_speed
+    name: "Fan 2 speed (when humid)"
+    icon: mdi:fan-plus
+    unit_of_measurement: "%"
+    min_value: 20
+    max_value: 100
+    step: 5
+    initial_value: 80
+    optimistic: true
+    restore_value: true
+    mode: box
+    on_value:
+      - script.execute: control_step
+    web_server:
+      sorting_group_id: grp_settings
+      sorting_weight: 5
+
 text_sensor:
+  - platform: template
+    id: control_status
+    name: Status
+    icon: mdi:information-outline
+    update_interval: never
+    web_server:
+      sorting_group_id: grp_control
+      sorting_weight: 1
   - platform: version
     name: ESPHome version
     web_server:
@@ -449,6 +629,20 @@ button:
 
 # Front button: short press = check for a firmware update now.
 binary_sensor:
+  - platform: template
+    name: Heater
+    icon: mdi:radiator
+    lambda: return id(relay_bits) & 0x01;
+    web_server:
+      sorting_group_id: grp_control
+      sorting_weight: 4
+  - platform: template
+    name: Fan 2 running
+    icon: mdi:fan
+    lambda: return id(fan_ch2).state;
+    web_server:
+      sorting_group_id: grp_control
+      sorting_weight: 5
   - platform: gpio
     id: front_button
     name: Button
@@ -514,20 +708,84 @@ interval:
           if (id(relay3_blink).state) { id(relay_bits) ^= 0x04; changed = true; }
           if (id(relay4_blink).state) { id(relay_bits) ^= 0x08; changed = true; }
           if (changed) id(relay_unit).write_byte(0x11, id(relay_bits));
+  # Drying control loop.
+  - interval: 5s
+    then:
+      - script.execute: control_step
   # While testing, look for new firmware every 5 minutes (a tiny JSON fetch from GitHub Pages).
   - interval: 5min
     then:
       - script.execute: check_update
 
 script:
-  - id: relay1_auto_off
-    mode: restart
+  - id: control_step
+    mode: queued
+    max_runs: 2
     then:
-      - delay: 10min
-      - logger.log:
-          level: WARN
-          format: "Relay 1 auto-OFF after 10 min"
-      - switch.turn_off: relay1
+      - lambda: |-
+          // --- averages of the SHT41s that have a recent reading ---
+          float ts = 0, hs = 0; int tn = 0, hn = 0;
+          for (auto *s : {id(t1), id(t2), id(t3), id(t4)})
+            if (s->has_state() && !std::isnan(s->state)) { ts += s->state; tn++; }
+          for (auto *s : {id(h1), id(h2), id(h3), id(h4)})
+            if (s->has_state() && !std::isnan(s->state)) { hs += s->state; hn++; }
+          float t = tn ? ts / tn : NAN, h = hn ? hs / hn : NAN;
+          auto pub = [](sensor::Sensor *s, float v) {
+            if (std::isnan(v) != std::isnan(s->state) || (!std::isnan(v) && fabsf(v - s->state) > 0.04f)) s->publish_state(v);
+          };
+          pub(id(avg_temp), t); pub(id(avg_hum), h);
+
+          // --- fan 1: always on at its set speed ---
+          int sp1 = (int) id(fan1_speed).state;
+          if (!id(fan_ch1).state || id(fan_ch1).speed != sp1) {
+            auto c = id(fan_ch1).turn_on(); c.set_speed(sp1); c.perform();
+          }
+
+          bool on = id(drying).state;
+          float tmin = id(t_min).state, tmax = id(t_max).state;
+          float hmin = id(h_min).state, hmax = id(h_max).state;
+          std::string msg;
+
+          // --- heater (relay 1) with hysteresis ---
+          bool heat = id(relay_bits) & 0x01, want = heat;
+          if (!on) { want = false; msg = "Drying is off"; }
+          else if (tmin >= tmax) { want = false; msg = "Temperature min must be below max"; }
+          else if (std::isnan(t)) { want = false; msg = "No temperature reading: heater off"; }
+          else if (t < tmin) want = true;
+          else if (t > tmax) want = false;
+          if (want && !heat) {
+            uint32_t since = millis() - id(relay1_off_at);
+            if (id(relay1_off_at) != 0 && since < 120000) {
+              char b[64]; snprintf(b, sizeof b, "Heater waiting %us (relay protection)", (unsigned) ((120000 - since) / 1000));
+              msg = b;
+            } else {
+              id(relay1).turn_on();
+            }
+          } else if (!want && heat) {
+            id(relay1).turn_off();
+          }
+
+          // --- fan 2 with hysteresis ---
+          bool f2 = id(fan_ch2).state, want2 = f2;
+          if (!on) want2 = false;
+          else if (hmin >= hmax) { want2 = false; if (msg.empty()) msg = "Humidity min must be below max"; }
+          else if (std::isnan(h)) want2 = false;
+          else if (h > hmax) want2 = true;
+          else if (h < hmin) want2 = false;
+          int sp2 = (int) id(fan2_speed).state;
+          if (want2 && (!f2 || id(fan_ch2).speed != sp2)) {
+            auto c = id(fan_ch2).turn_on(); c.set_speed(sp2); c.perform();
+          } else if (!want2 && f2) {
+            auto c = id(fan_ch2).turn_off(); c.perform();
+          }
+
+          if (msg.empty()) {
+            char b[96];
+            snprintf(b, sizeof b, "Drying: heater %s, fan 2 %s (%d sensor%s)",
+                     (id(relay_bits) & 0x01) ? "ON" : "OFF", id(fan_ch2).state ? "ON" : "OFF", tn, tn == 1 ? "" : "s");
+            msg = b;
+          }
+          if (id(control_status).state != msg) id(control_status).publish_state(msg);
   - id: check_update
     mode: single
     then:

@@ -49,3 +49,20 @@ Status LED: blue fast blink = joining Wi-Fi; purple slow blink = hotspot on; a s
    sensible (RS120 tops out near 2100 rpm).
 2. At very low speed or *off*, the RS120 Zero RPM mode stops the fans; RPM reads 0.
 3. RPM erratic or about double: both daisy-chained tachs are joined; ignore the tach on that channel.
+
+## 6. Drying control (control page, top)
+
+| Setting | Effect | Default |
+|---|---|---|
+| **Drying** | Master switch. Off: heater off, fan 2 off (fan 1 keeps running). Remembered through a power cut | off |
+| Temperature min / max | Heater (relay 1) ON when the box average drops below min, OFF when it rises above max | 25 / 30 °C |
+| Humidity min / max | Fan 2 ON when the box average rises above max, OFF when it drops below min | 50 / 60 % |
+| Fan 1 speed | Fan 1 (RS120 #1 + #2) always runs at this speed, 20–100 %, even with Drying off | 40 % |
+| Fan 2 speed | Speed of fan 2 (RS120 #3 + 40 mm) while it's on | 80 % |
+
+- "Box temperature / humidity (average)" averages every SHT41 that reported in the last 2 minutes.
+  With no valid reading at all, the heater is switched off.
+- The heater can't come back on within 2 minutes of switching off (protects the relay from PSU inrush).
+  The Status line says when it's waiting.
+- Settings are remembered through restarts and updates.
+- Relays 2–4 test switches are at the bottom of the page.
