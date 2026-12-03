@@ -60,10 +60,12 @@ esphome:
         - lambda: |-
             id(relay_bits) = 0;
             id(relay_unit).write_byte(0x10, 0x01);
-            id(relay_unit).write_byte(0x11, 0x00);
+            id(relay_write_ok) = id(relay_unit).write_byte(0x11, 0x00);
     - priority: -100
       then:
         - lambda: biltong::start_web();
+        - delay: 3s
+        - script.execute: sensor_retry   # sensors usually fail their first check: the mux wasn't ready yet
         - delay: 5s
         - script.execute: i2c_scan
         - delay: 60s
@@ -248,6 +250,14 @@ globals:
     type: bool
     restore_value: false
     initial_value: "false"
+  - id: scan_step           # -1 idle, otherwise position in the background I2C scan
+    type: int
+    restore_value: false
+    initial_value: "-1"
+  - id: relay_write_ok      # last write to the relay unit succeeded
+    type: bool
+    restore_value: false
+    initial_value: "true"
   - id: i2c_scan_text
     type: std::string
     restore_value: false
@@ -290,12 +300,12 @@ switch:
             return;
           }
           id(relay_bits) |= 0x01;
-          id(relay_unit).write_byte(0x11, id(relay_bits));
+          id(relay_write_ok) = id(relay_unit).write_byte(0x11, id(relay_bits));
     turn_off_action:
       - lambda: |-
           if (id(relay_bits) & 0x01) id(relay1_off_at) = millis();
           id(relay_bits) &= ~0x01;
-          id(relay_unit).write_byte(0x11, id(relay_bits));
+          id(relay_write_ok) = id(relay_unit).write_byte(0x11, id(relay_bits));
   - platform: template
     id: relay2
     name: "Relay 2 (empty)"
@@ -304,12 +314,12 @@ switch:
     turn_on_action:
       - lambda: |-
           id(relay_bits) |= 0x02;
-          id(relay_unit).write_byte(0x11, id(relay_bits));
+          id(relay_write_ok) = id(relay_unit).write_byte(0x11, id(relay_bits));
     turn_off_action:
       - switch.turn_off: relay2_blink
       - lambda: |-
           id(relay_bits) &= ~0x02;
-          id(relay_unit).write_byte(0x11, id(relay_bits));
+          id(relay_write_ok) = id(relay_unit).write_byte(0x11, id(relay_bits));
   - platform: template
     id: relay2_blink
     name: "Relay 2 blink every 5 s"
@@ -318,7 +328,7 @@ switch:
     turn_off_action:
       - lambda: |-
           id(relay_bits) &= ~0x02;
-          id(relay_unit).write_byte(0x11, id(relay_bits));
+          id(relay_write_ok) = id(relay_unit).write_byte(0x11, id(relay_bits));
   - platform: template
     id: relay3
     name: "Relay 3 (empty)"
@@ -327,12 +337,12 @@ switch:
     turn_on_action:
       - lambda: |-
           id(relay_bits) |= 0x04;
-          id(relay_unit).write_byte(0x11, id(relay_bits));
+          id(relay_write_ok) = id(relay_unit).write_byte(0x11, id(relay_bits));
     turn_off_action:
       - switch.turn_off: relay3_blink
       - lambda: |-
           id(relay_bits) &= ~0x04;
-          id(relay_unit).write_byte(0x11, id(relay_bits));
+          id(relay_write_ok) = id(relay_unit).write_byte(0x11, id(relay_bits));
   - platform: template
     id: relay3_blink
     name: "Relay 3 blink every 5 s"
@@ -341,7 +351,7 @@ switch:
     turn_off_action:
       - lambda: |-
           id(relay_bits) &= ~0x04;
-          id(relay_unit).write_byte(0x11, id(relay_bits));
+          id(relay_write_ok) = id(relay_unit).write_byte(0x11, id(relay_bits));
   - platform: template
     id: relay4
     name: "Relay 4 (empty)"
@@ -350,12 +360,12 @@ switch:
     turn_on_action:
       - lambda: |-
           id(relay_bits) |= 0x08;
-          id(relay_unit).write_byte(0x11, id(relay_bits));
+          id(relay_write_ok) = id(relay_unit).write_byte(0x11, id(relay_bits));
     turn_off_action:
       - switch.turn_off: relay4_blink
       - lambda: |-
           id(relay_bits) &= ~0x08;
-          id(relay_unit).write_byte(0x11, id(relay_bits));
+          id(relay_write_ok) = id(relay_unit).write_byte(0x11, id(relay_bits));
   - platform: template
     id: relay4_blink
     name: "Relay 4 blink every 5 s"
@@ -364,7 +374,7 @@ switch:
     turn_off_action:
       - lambda: |-
           id(relay_bits) &= ~0x08;
-          id(relay_unit).write_byte(0x11, id(relay_bits));
+          id(relay_write_ok) = id(relay_unit).write_byte(0x11, id(relay_bits));
 
   # Master switch for the drying control. Remembers its state through a power cut.
   - platform: template
@@ -803,7 +813,7 @@ interval:
           if (id(relay2_blink).state) { id(relay_bits) ^= 0x02; changed = true; }
           if (id(relay3_blink).state) { id(relay_bits) ^= 0x04; changed = true; }
           if (id(relay4_blink).state) { id(relay_bits) ^= 0x08; changed = true; }
-          if (changed) id(relay_unit).write_byte(0x11, id(relay_bits));
+          if (changed) id(relay_write_ok) = id(relay_unit).write_byte(0x11, id(relay_bits));
   # Commands from the control page (queued by the HTTP task, applied here on the main loop).
   - interval: 250ms
     then:
@@ -872,9 +882,69 @@ interval:
           s.fan2 = id(fan_ch2).state ? (uint8_t) id(fan_ch2).speed : 0;
           s.flags = ((id(relay_bits) & 0x01) ? 1 : 0) | (id(drying).state ? 2 : 0);
           biltong::add_sample(s);
-  # An SHT41 that didn't answer at start-up is marked failed and never polled again.
-  # Retry those every 30 s so a sensor that was slow to power up (or reconnected) comes back by itself.
+  # Mux/SHT41s that didn't answer are retried every 30 s (script sensor_retry).
   - interval: 30s
+    then:
+      - script.execute: sensor_retry
+  # Background I2C scan: 8 addresses per tick.
+  - interval: 25ms
+    then:
+      - lambda: |-
+          static std::string found[9];
+          static int timeouts = 0;
+          static bool dead[9];
+          int step = id(scan_step);
+          if (step < 0) return;
+          if (step == 0) { for (auto &f : found) f.clear(); for (auto &d : dead) d = false; timeouts = 0; }
+          i2c::I2CBus *buses[9] = {id(bus_main), id(mux_ch0), id(mux_ch1), id(mux_ch2), id(mux_ch3),
+                                   id(mux_ch4), id(mux_ch5), id(mux_ch6), id(mux_ch7)};
+          const int N = 0x78 - 0x08;  // 112 addresses per bus
+          for (int n = 0; n < 8 && step < 9 * N; n++, step++) {
+            int b = step / N; uint8_t a = 0x08 + step % N;
+            if (a == 0x08) timeouts = 0;
+            if (dead[b] || (b > 0 && dead[0])) continue;
+            if (a == 0x26) continue;                      // relay unit: never an address-only probe (checked below)
+            if (b > 0 && a == 0x70) continue;             // the mux itself answers on every port
+            auto err = buses[b]->write(a, nullptr, 0);
+            if (err == i2c::ERROR_OK) { char t[8]; snprintf(t, sizeof t, "0x%02X ", a); found[b] += t; timeouts = 0; }
+            else if (err == i2c::ERROR_NOT_ACKNOWLEDGED) timeouts = 0;
+            else if (err == i2c::ERROR_NOT_INITIALIZED || ++timeouts >= 3) { dead[b] = true; step = (b + 1) * N - 1; }
+          }
+          id(scan_step) = step;
+          if (step < 9 * N) return;
+          uint8_t b0;
+          std::string r = "Main bus: ";
+          if (dead[0]) r += "bus not responding (SDA/SCL held low, or no power)";
+          else {
+            std::string m = found[0];
+            if (id(bus_main).read(0x26, &b0, 1) == i2c::ERROR_OK) m = "0x26 " + m;
+            if (!m.empty() && m.back() == ' ') m.pop_back();
+            r += m.empty() ? "nothing" : m;
+          }
+          for (int p = 0; p < 8; p++) {
+            r += " | Port " + std::to_string(p) + ": ";
+            std::string f = found[p + 1];
+            if (!f.empty()) f.pop_back();
+            r += dead[0] ? "not scanned" : dead[p + 1] ? "not available (mux not working)" : f.empty() ? "nothing" : f;
+          }
+          id(i2c_scan_text) = r;
+          id(scan_step) = -1;
+          ESP_LOGI("i2c", "Scan: %s", r.c_str());
+  # Drying control loop.
+  - interval: 5s
+    then:
+      - script.execute: control_step
+  # While testing, look for new firmware every 5 minutes (a tiny JSON fetch from GitHub Pages).
+  - interval: 5min
+    then:
+      - script.execute: check_update
+
+script:
+  # An SHT41 (or the mux) that didn't answer at start-up is marked failed and never polled again.
+  # Retry them, so a sensor that was slow to power up, or was reconnected, comes back by itself.
+  # Also refreshes mux_seen / relay_seen for the pages.
+  - id: sensor_retry
+    mode: single
     then:
       - lambda: |-
           sht4x::SHT4XComponent *shts[8] = {id(sht_1), id(sht_2), id(sht_3), id(sht_4), id(sht_5), id(sht_6), id(sht_7), id(sht_8)};
@@ -904,79 +974,12 @@ interval:
               ESP_LOGW("sht", "Sensor on port %d answered and is now in use", i);
             }
           }
-  # Drying control loop.
-  - interval: 5s
-    then:
-      - script.execute: control_step
-  # While testing, look for new firmware every 5 minutes (a tiny JSON fetch from GitHub Pages).
-  - interval: 5min
-    then:
-      - script.execute: check_update
-
-script:
-  # Probe every I2C address on the main bus and on each mux port (button on /basic, and at boot).
+  # Diagnostics scan of the main bus and all 8 mux ports. Runs in small steps (25 ms interval)
+  # so it never blocks the main loop: on a stuck bus every transfer waits 100 ms.
   - id: i2c_scan
     mode: single
     then:
-      - lambda: |-
-          // Each transfer on a stuck bus waits 100 ms, so give up after 3 timeouts in a row
-          // (a full scan of a dead bus would freeze the Atom long enough for the watchdog to restart it).
-          auto scan = [](i2c::I2CBus *bus) {
-            std::string out;
-            int timeouts = 0;
-            for (uint8_t a = 0x08; a < 0x78; a++) {
-              App.feed_wdt();
-              // Never send an address-only probe to the 4Relay unit (0x26): its microcontroller can lock up
-              // and hold the bus low. It's checked separately with a normal 1-byte read.
-              if (a == 0x26) continue;
-              auto err = bus->write(a, nullptr, 0);
-              if (err == i2c::ERROR_OK) {
-                char b[8]; snprintf(b, sizeof b, "0x%02X ", a); out += b;
-                timeouts = 0;
-              } else if (err == i2c::ERROR_NOT_ACKNOWLEDGED) {
-                timeouts = 0;
-              } else if (err == i2c::ERROR_NOT_INITIALIZED) {
-                return std::string("not available (mux not working)");
-              } else if (++timeouts >= 3) {
-                return std::string("bus not responding (SDA/SCL held low, or no power)");
-              }
-            }
-            if (out.empty()) out = "nothing";
-            else out.pop_back();
-            return out;
-          };
-          std::string main_bus = scan(id(bus_main));
-          {
-            uint8_t b0;
-            if (main_bus.compare(0, 3, "bus") != 0 && id(bus_main).read(0x26, &b0, 1) == i2c::ERROR_OK)
-              main_bus = main_bus == "nothing" ? "0x26" : "0x26 " + main_bus;
-          }
-          std::string r = "Main bus: " + main_bus;
-          if (main_bus.compare(0, 3, "bus") == 0) {
-            for (int p = 0; p < 8; p++) r += " | Port " + std::to_string(p) + ": not scanned";
-            id(i2c_scan_text) = r;
-            ESP_LOGW("i2c", "Scan: %s", r.c_str());
-            return;
-          }
-          i2c::I2CBus *ports[8] = {id(mux_ch0), id(mux_ch1), id(mux_ch2), id(mux_ch3),
-                                   id(mux_ch4), id(mux_ch5), id(mux_ch6), id(mux_ch7)};
-          for (int p = 0; p < 8; p++) {
-            r += " | Port " + std::to_string(p) + ": ";
-            std::string found = scan(ports[p]);
-            // the mux and relay unit sit on the main bus, so they answer on every port too; hide them
-            std::string trimmed;
-            size_t pos = 0;
-            while (pos < found.size()) {
-              size_t sp = found.find(' ', pos);
-              std::string tok = found.substr(pos, sp == std::string::npos ? std::string::npos : sp - pos);
-              if (tok != "0x70" && tok != "0x26" && tok != "nothing") trimmed += (trimmed.empty() ? "" : " ") + tok;
-              if (sp == std::string::npos) break;
-              pos = sp + 1;
-            }
-            r += trimmed.empty() ? "nothing" : trimmed;
-          }
-          id(i2c_scan_text) = r;
-          ESP_LOGI("i2c", "Scan: %s", r.c_str());
+      - lambda: id(scan_step) = 0;
   - id: publish_snapshot
     mode: single
     then:
@@ -1038,6 +1041,8 @@ script:
           biltong::jbool(j, "manual", id(manual));
           biltong::jbool(j, "manual_heat", id(manual_heat));
           biltong::jbool(j, "manual_fan2", id(manual_fan2));
+          biltong::jbool(j, "scanning", id(scan_step) >= 0);
+          biltong::jbool(j, "relay_write_ok", id(relay_write_ok));
           biltong::jbool(j, "i2c_mux", id(mux_seen));        // probed every 30 s, not here:
           biltong::jbool(j, "i2c_relay", id(relay_seen));    // each probe can take 100 ms on a dead bus
           biltong::jstr(j, "i2c_scan", id(i2c_scan_text));
@@ -1120,6 +1125,8 @@ script:
           else if (std::isnan(t)) { want = false; msg = "No inside temperature reading: heater off"; }
           else if (t < tmin) want = true;
           else if (t > tmax) want = false;
+          if ((want || heat) && !id(relay_seen) && msg.empty())
+            msg = "Relay unit not answering: the heater can't be switched";
           if (want && !heat) {
             uint32_t since = millis() - id(relay1_off_at);
             if (id(relay1_off_at) != 0 && since < 120000) {

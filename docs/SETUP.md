@@ -82,3 +82,21 @@ packed into the firmware by `tools/embed_ui.py`; API in `firmware/biltong_web.h`
 
 API: `GET /api/state` (JSON), `GET /api/history` (binary, format in `biltong_web.h`),
 `POST /api/set` with form fields `key` and `value`.
+
+## 8. Troubleshooting (lessons learned)
+
+- **Diagnostics page:** <http://biltong-box.local/basic> (or the IP address, e.g. `http://192.168.1.200/basic`):
+  a drawing of the mux with what answers on each port, a full I2C scan, each sensor's last reading,
+  recent warnings and errors, and manual switches.
+- **Expected I2C map:** main bus `0x26` (relay unit) and `0x70` (mux); `0x44` (SHT41) on any mux port.
+- **Relay unit missing but fine when plugged straight into the Atom:** the hub→relay Grove cable or
+  that hub socket. Swap the cable / socket.
+- **Mux and relay both missing, Atom freezes or restarts:** the bus is held low, usually by a
+  wiring fault (red 3.3 V touching black in a joint, a half-seated plug). Unplug the Grove cable at
+  the Atom: if the Atom then runs normally, the fault is on the bus side.
+- **Main LED dark, green light on the side:** download mode (side button held ~2 s). Power-cycle.
+- **Update rolled back** ("OTA rollback detected" in the log): the Atom was reset within ~1 minute of
+  installing. Update again and leave it powered for 2 minutes.
+- `.local` names don't always work on Windows: use the IP address.
+- Address-only I2C probes can lock up the 4Relay unit's microcontroller, so the firmware never sends
+  them to 0x26, and the start-up scan is off. The diagnostics scan runs in small background steps.

@@ -93,6 +93,22 @@ header.top { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; mar
 .switch.small::after { width: 18px; height: 18px; }
 .switch.small[aria-checked="true"]::after { transform: translateX(18px); }
 
+.health { display: flex; flex-wrap: wrap; gap: 8px; margin: -4px 0 16px; }
+.hchip { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; color: var(--ink-2); background: var(--surface); border: 1px solid var(--line); border-radius: 999px; padding: 4px 12px 4px 10px; }
+.hchip i { width: 8px; height: 8px; border-radius: 50%; background: var(--ink-3); }
+.hchip.ok i { background: #0aac23; }
+.hchip.bad { color: var(--heat); border-color: var(--heat); background: var(--heat-soft); font-weight: 600; }
+.hchip.bad i { background: var(--heat); }
+.hchip.warn { color: var(--warn); border-color: var(--warn); background: var(--warn-soft); }
+.hchip.warn i { background: var(--warn); }
+.alert { display: none; margin: 0 0 16px; padding: 12px 14px; border-radius: var(--radius-s); background: var(--heat-soft); color: var(--heat); font-size: 14px; }
+.alert.show { display: block; }
+.alert b { display: block; margin-bottom: 2px; }
+.alert a, .note a, .hchip a { color: inherit; }
+.diag { font-size: 13px; color: var(--ink-2); text-decoration: none; border: 1px solid var(--line); border-radius: 999px; padding: 5px 12px; background: var(--surface); }
+.diag:hover { border-color: var(--ink-3); color: var(--ink); }
+.age { font-size: 12px; color: var(--ink-3); }
+.age.stale { color: var(--heat); }
 .banner { display: none; margin: 0 0 16px; padding: 10px 14px; border-radius: var(--radius-s); background: var(--warn-soft); color: var(--warn); font-size: 14px; }
 .banner.show { display: block; }
 
@@ -229,6 +245,7 @@ footer { color: var(--ink-3); font-size: 12px; text-align: center; margin-top: 2
         <p class="conn" id="conn"><i></i><span>Connecting…</span></p>
       </div>
     </div>
+    <a class="diag" href="/basic">Diagnostics</a>
     <div class="drying">
       <span id="dryLabel">Drying off</span>
       <button class="switch" id="drySwitch" role="switch" aria-checked="false" aria-labelledby="dryLabel"></button>
@@ -236,6 +253,8 @@ footer { color: var(--ink-3); font-size: 12px; text-align: center; margin-top: 2
   </header>
 
   <div class="banner" id="banner"></div>
+  <div class="alert" id="alert" role="alert"></div>
+  <div class="health" id="health" aria-label="System health"></div>
 
   <div class="grid">
     <!-- The cabinet -->
@@ -373,7 +392,10 @@ footer { color: var(--ink-3); font-size: 12px; text-align: center; margin-top: 2
           <dt>Wi-Fi signal</dt><dd id="rssi">–</dd>
           <dt>Address</dt><dd id="ip">–</dd>
           <dt>Running for</dt><dd id="uptime">–</dd>
+          <dt>Relay unit</dt><dd id="dRelay">–</dd>
+          <dt>Sensor mux</dt><dd id="dMux">–</dd>
         </dl>
+        <p class="note" style="margin-bottom:12px">For a full I2C scan, the mux ports and recent errors, open the <a href="/basic">diagnostics page</a>.</p>
         <div class="btns">
           <button class="btn" type="button" id="btnUpdate">Check for update</button>
           <button class="btn danger" type="button" id="btnRestart">Restart box</button>
@@ -454,10 +476,13 @@ function render() {
   $("tInRange").textContent = `Target ${fmt(s.t_min)}–${fmt(s.t_max)} °C`;
   $("hInRange").textContent = `Target ${fmt(s.h_min, 0)}–${fmt(s.h_max, 0)} %`;
   $("statusText").textContent = s.status || "";
+  renderHealth();
   // zones
   document.querySelectorAll(".zone").forEach((z) => {
     const role = Number(z.dataset.role);
-    const list = s.sensors.map((x, i) => ({ ...x, i })).filter((x) => x.role === role);
+    // only ports that actually have a sensor (an empty port keeps its old position setting)
+    const list = s.sensors.map((x, i) => ({ ...x, i }))
+      .filter((x) => x.role === role && (x.t !== null || !(s.sht_failed && s.sht_failed[x.i])));
     const valid = list.filter((x) => x.t !== null);
     z.classList.toggle("empty", !valid.length);
     if (!list.length) { z.querySelector(".t").textContent = "No sensor"; z.querySelector(".h").textContent = ""; return; }
@@ -491,6 +516,32 @@ function render() {
   $("ip").textContent = s.ip || location.host;
   $("uptime").textContent = dur(s.uptime);
   renderRelays();
+  $("dRelay").textContent = s.i2c_relay ? "Answering (0x26)" : "Not answering";
+  $("dMux").textContent = s.i2c_mux ? "Answering (0x70)" : "Not answering";
+}
+
+// What the readings depend on, in plain words. Learned the hard way: a missing relay unit means
+// the heater can't switch, a missing mux means no readings at all.
+function renderHealth() {
+  const s = S;
+  const present = s.sensors.map((x, i) => ({ ...x, i, failed: s.sht_failed && s.sht_failed[i] })).filter((x) => !x.failed || x.t !== null);
+  const inside = present.filter((x) => x.role >= 1 && x.role <= 3);
+  const insideOk = inside.filter((x) => x.t !== null);
+  const outside = present.filter((x) => x.role === 4 && x.t !== null);
+  const chips = [
+    ["Relay unit", s.i2c_relay, s.i2c_relay ? "ok" : "bad"],
+    ["Sensor mux", s.i2c_mux, s.i2c_mux ? "ok" : "bad"],
+    [`Inside sensors ${insideOk.length}/${inside.length}`, null, inside.length && insideOk.length === inside.length ? "ok" : insideOk.length ? "warn" : "bad"],
+    [outside.length ? "Outside sensor" : "No outside sensor", null, outside.length ? "ok" : ""],
+  ];
+  $("health").innerHTML = chips.map(([t, , c]) => `<span class="hchip ${c}"><i></i>${t}</span>`).join("");
+  const problems = [];
+  if (!s.i2c_relay) problems.push(["The relay unit isn't answering, so the heater can't be switched.", "Check the Grove cable from the hub to the relay unit, or try another hub socket."]);
+  if (!s.i2c_mux) problems.push(["The sensor mux isn't answering, so there are no readings.", "Check the cable from the hub to the mux and the 3.3 V feed from G38."]);
+  else if (!insideOk.length) problems.push(["No inside sensor is reading, so the heater stays off.", "Check the sensor cables, and that at least one sensor is set to an inside position below."]);
+  const a = $("alert");
+  a.innerHTML = problems.map(([h, d]) => `<b>${h}</b>${d}`).join("<br>") + (problems.length ? ' <a href="/basic">Open diagnostics</a>' : "");
+  a.classList.toggle("show", problems.length > 0);
 }
 const mmss = (x) => `${Math.floor(x / 60)}:${String(Math.floor(x % 60)).padStart(2, "0")}`;
 function dur(sec) {
@@ -527,7 +578,10 @@ function renderSensors() {
     const present = x.t !== null || !(S.sht_failed && S.sht_failed[i]);
     $("srow" + i).style.display = present ? "" : "none";
     if (!present) empty.push(i);
-    $("sr" + i).textContent = x.t === null ? "Sensor found, no reading yet" : `${fmt(x.t)} °C · ${fmt(x.h, 0)} %`;
+    const age = S.sht_age ? S.sht_age[i] : null;
+    const ageTxt = age === null ? "" : age < 90 ? ` · ${age} s ago` : ` · ${Math.round(age / 60)} min ago`;
+    $("sr" + i).innerHTML = (x.t === null ? "Sensor found, no reading yet" : `${fmt(x.t)} °C · ${fmt(x.h, 0)} %`) +
+      `<span class="age${age !== null && age > 120 ? " stale" : ""}">${ageTxt}</span>`;
     const sel = $("role" + (i + 1));
     if (fresh("role" + (i + 1)) && document.activeElement !== sel) sel.value = x.role;
   });

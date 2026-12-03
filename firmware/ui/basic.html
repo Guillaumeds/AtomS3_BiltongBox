@@ -114,7 +114,7 @@ function show() {
   $("wifi").textContent = `${f(s.rssi, 0)} dBm`;
   $("g38").innerHTML = s.g38 ? '<span class="ok">high (on)</span>' : '<span class="bad">low (off)</span>';
   $("up").textContent = `${Math.floor(s.uptime / 60)} min`;
-  $("scanRaw").textContent = s.i2c_scan || "–";
+  $("scanRaw").textContent = s.scanning ? "scanning…" : (s.i2c_scan || "–");
   // compare the scan against what should be there
   const parts = {};
   (s.i2c_scan || "").split("|").forEach((p) => { const m = p.split(":"); if (m.length > 1) parts[m[0].trim()] = m.slice(1).join(":").trim(); });
