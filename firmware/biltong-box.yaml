@@ -870,6 +870,16 @@ interval:
           sht4x::SHT4XComponent *shts[8] = {id(sht_1), id(sht_2), id(sht_3), id(sht_4), id(sht_5), id(sht_6), id(sht_7), id(sht_8)};
           i2c::I2CBus *ports[8] = {id(mux_ch0), id(mux_ch1), id(mux_ch2), id(mux_ch3),
                                    id(mux_ch4), id(mux_ch5), id(mux_ch6), id(mux_ch7)};
+          // The mux first: if it didn't answer at start-up it stays failed, and every port with it.
+          if (id(mux).is_failed()) {
+            uint8_t b;
+            if (id(bus_main).read(0x70, &b, 1) == i2c::ERROR_OK) {
+              id(mux).reset_to_construction_state();
+              id(mux).call();
+              if (!id(mux).is_failed()) { id(mux).call(); ESP_LOGW("i2c", "Mux 0x70 answered and is now in use"); }
+            }
+            if (id(mux).is_failed()) return;
+          }
           for (int i = 0; i < 8; i++) {
             if (!shts[i]->is_failed()) continue;
             if (ports[i]->write(0x44, nullptr, 0) != i2c::ERROR_OK) continue;   // nothing on this port: stay quiet
@@ -1028,6 +1038,7 @@ script:
     max_runs: 2
     then:
       - lambda: |-
+          if (!App.is_setup_complete()) return;  // let the fans and sensors finish starting up first
           // --- averages of the SHT41s that have a recent reading ---
           sensor::Sensor *ts_[8] = {id(t1), id(t2), id(t3), id(t4), id(t5), id(t6), id(t7), id(t8)};
           sensor::Sensor *hs_[8] = {id(h1), id(h2), id(h3), id(h4), id(h5), id(h6), id(h7), id(h8)};
