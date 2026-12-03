@@ -57,8 +57,8 @@ Status LED: blue fast blink = joining Wi-Fi; purple slow blink = hotspot on; a s
 | **Drying** | Master switch. Off: heater off, fan 2 off (fan 1 keeps running). Remembered through a power cut | off |
 | Temperature min / max | Heater (relay 1) ON when the box average drops below min, OFF when it rises above max | 25 / 30 °C |
 | Humidity min / max | Fan 2 ON when the box average rises above max, OFF when it drops below min | 50 / 60 % |
-| Fan 1 speed | Fan 1 (RS120 #1 + #2) always runs at this speed, 20–100 %, even with Drying off | 40 % |
-| Fan 2 speed | Speed of fan 2 (RS120 #3 + 40 mm) while it's on | 80 % |
+| Fan 1 speed | Fan 1 (RS120 #1 + #2) always runs at this speed, 12–100 % (12 % is where it starts turning), even with Drying off | 40 % |
+| Fan 2 speed | Speed of fan 2 (RS120 #3 + 40 mm) while it's on, 17–100 % (17 % is where it starts turning) | 80 % |
 
 - "Box temperature / humidity (average)" averages every SHT41 that reported in the last 2 minutes.
   With no valid reading at all, the heater is switched off.

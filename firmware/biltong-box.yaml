@@ -12,6 +12,7 @@
 #
 # Drying control (every 5 s, "Drying" switch on):
 #   Fan 1 (channel 1) always runs at its set speed, also when Drying is off: air must always flow.
+#   Minimum speeds are where the fans start turning: fan 1 12 %, fan 2 17 %.
 #   Heater (relay 1): ON when the average temperature drops below "Temperature min",
 #                     OFF when it rises above "Temperature max" (holds its state in between).
 #   Fan 2 (channel 2): ON at its set speed when the average humidity rises above "Humidity max",
@@ -495,9 +496,9 @@ number:
     name: "Fan 1 speed (always on)"
     icon: mdi:fan
     unit_of_measurement: "%"
-    min_value: 20
+    min_value: 12
     max_value: 100
-    step: 5
+    step: 1
     initial_value: 40
     optimistic: true
     restore_value: true
@@ -509,9 +510,9 @@ number:
     name: "Fan 2 speed (when humid)"
     icon: mdi:fan-plus
     unit_of_measurement: "%"
-    min_value: 20
+    min_value: 17
     max_value: 100
-    step: 5
+    step: 1
     initial_value: 80
     optimistic: true
     restore_value: true
