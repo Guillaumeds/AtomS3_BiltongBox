@@ -6,6 +6,10 @@
 #   Sensor-branch 3.3 V feed ........ G38 (Port A yellow), driven HIGH before I2C starts
 #   I2C (Atom's own Grove → HUB) ..... SDA G2, SCL G1, 50 kHz
 #     PCA9548 mux 0x70, ports 0-3 → SHT41 #1-#4 (0x44 each; #4 = far one via the Qwiic Adapter)
+#     4Relay U097 0x26 on the main bus: reg 0x10 = 1 (LEDs follow relays), reg 0x11 bit 3 = relay 1 … bit 0 = relay 4
+#   Relay 1 switches the heater PSU's mains. Its inrush current can weld the contacts if it's switched
+#   often, so relay 1 never blinks, waits 2 min after OFF before it can go ON again, and turns itself
+#   OFF after 10 min (test-stage safety until the thermostat logic exists).
 #
 # Updates are pulled over Wi-Fi from ${api_base}/firmware/manifest.json (GitHub Pages),
 # every 5 minutes, at boot, and when the front button is pressed.
@@ -37,6 +41,13 @@ esphome:
             gpio_set_drive_capability(GPIO_NUM_38, GPIO_DRIVE_CAP_3);
             gpio_set_level(GPIO_NUM_38, 1);
             delay(50);
+    # Relay unit: LEDs follow relays, all relays OFF.
+    - priority: 200
+      then:
+        - lambda: |-
+            id(relay_bits) = 0;
+            id(relay_unit).write_byte(0x10, 0x01);
+            id(relay_unit).write_byte(0x11, 0x00);
     - priority: -100
       then:
         - delay: 60s
@@ -75,6 +86,9 @@ web_server:
     - id: grp_fans
       name: Fans
       sorting_weight: 10
+    - id: grp_relays
+      name: Relays
+      sorting_weight: 15
     - id: grp_climate
       name: Temperature & humidity
       sorting_weight: 20
@@ -104,6 +118,11 @@ tca9548a:
       - bus_id: mux_ch3
         channel: 3
 
+i2c_device:
+  id: relay_unit
+  i2c_id: bus_main
+  address: 0x26
+
 http_request:
   verify_ssl: true
   timeout: 20s
@@ -129,6 +148,129 @@ globals:
     type: uint32_t
     restore_value: false
     initial_value: "0"
+  - id: relay_bits          # copy of 4Relay reg 0x11 (relay bits only)
+    type: uint8_t
+    restore_value: false
+    initial_value: "0"
+  - id: relay1_off_at       # millis() when relay 1 last went OFF (0 = never on)
+    type: uint32_t
+    restore_value: false
+    initial_value: "0"
+
+switch:
+  # Relay 1 = heater PSU mains. Plain ON/OFF only (see header): 2 min lockout after OFF, auto-OFF after 10 min.
+  - platform: template
+    id: relay1
+    name: "Relay 1 (heater)"
+    restore_mode: ALWAYS_OFF
+    lambda: return id(relay_bits) & 0x08;
+    turn_on_action:
+      - lambda: |-
+          uint32_t since = millis() - id(relay1_off_at);
+          if (id(relay1_off_at) != 0 && since < 120000) {
+            ESP_LOGW("relay", "Relay 1 stays OFF: wait %u s more (protects the contacts from PSU inrush)",
+                     (unsigned) ((120000 - since) / 1000));
+            return;
+          }
+          id(relay_bits) |= 0x08;
+          id(relay_unit).write_byte(0x11, id(relay_bits));
+          id(relay1_auto_off).execute();
+    turn_off_action:
+      - lambda: |-
+          if (id(relay_bits) & 0x08) id(relay1_off_at) = millis();
+          id(relay_bits) &= ~0x08;
+          id(relay_unit).write_byte(0x11, id(relay_bits));
+          id(relay1_auto_off).stop();
+    web_server:
+      sorting_group_id: grp_relays
+      sorting_weight: 0
+  - platform: template
+    id: relay2
+    name: "Relay 2 (empty)"
+    restore_mode: ALWAYS_OFF
+    lambda: return id(relay_bits) & 0x04;
+    turn_on_action:
+      - lambda: |-
+          id(relay_bits) |= 0x04;
+          id(relay_unit).write_byte(0x11, id(relay_bits));
+    turn_off_action:
+      - switch.turn_off: relay2_blink
+      - lambda: |-
+          id(relay_bits) &= ~0x04;
+          id(relay_unit).write_byte(0x11, id(relay_bits));
+    web_server:
+      sorting_group_id: grp_relays
+      sorting_weight: 4
+  - platform: template
+    id: relay2_blink
+    name: "Relay 2 blink every 5 s"
+    optimistic: true
+    restore_mode: ALWAYS_OFF
+    turn_off_action:
+      - lambda: |-
+          id(relay_bits) &= ~0x04;
+          id(relay_unit).write_byte(0x11, id(relay_bits));
+    web_server:
+      sorting_group_id: grp_relays
+      sorting_weight: 5
+  - platform: template
+    id: relay3
+    name: "Relay 3 (empty)"
+    restore_mode: ALWAYS_OFF
+    lambda: return id(relay_bits) & 0x02;
+    turn_on_action:
+      - lambda: |-
+          id(relay_bits) |= 0x02;
+          id(relay_unit).write_byte(0x11, id(relay_bits));
+    turn_off_action:
+      - switch.turn_off: relay3_blink
+      - lambda: |-
+          id(relay_bits) &= ~0x02;
+          id(relay_unit).write_byte(0x11, id(relay_bits));
+    web_server:
+      sorting_group_id: grp_relays
+      sorting_weight: 6
+  - platform: template
+    id: relay3_blink
+    name: "Relay 3 blink every 5 s"
+    optimistic: true
+    restore_mode: ALWAYS_OFF
+    turn_off_action:
+      - lambda: |-
+          id(relay_bits) &= ~0x02;
+          id(relay_unit).write_byte(0x11, id(relay_bits));
+    web_server:
+      sorting_group_id: grp_relays
+      sorting_weight: 7
+  - platform: template
+    id: relay4
+    name: "Relay 4 (empty)"
+    restore_mode: ALWAYS_OFF
+    lambda: return id(relay_bits) & 0x01;
+    turn_on_action:
+      - lambda: |-
+          id(relay_bits) |= 0x01;
+          id(relay_unit).write_byte(0x11, id(relay_bits));
+    turn_off_action:
+      - switch.turn_off: relay4_blink
+      - lambda: |-
+          id(relay_bits) &= ~0x01;
+          id(relay_unit).write_byte(0x11, id(relay_bits));
+    web_server:
+      sorting_group_id: grp_relays
+      sorting_weight: 8
+  - platform: template
+    id: relay4_blink
+    name: "Relay 4 blink every 5 s"
+    optimistic: true
+    restore_mode: ALWAYS_OFF
+    turn_off_action:
+      - lambda: |-
+          id(relay_bits) &= ~0x01;
+          id(relay_unit).write_byte(0x11, id(relay_bits));
+    web_server:
+      sorting_group_id: grp_relays
+      sorting_weight: 9
 
 # Fan PWM, 25 kHz. Not inverted: ESP32 LOW pulls the fan's PWM line low through the diode,
 # ESP32 HIGH lets the fan's own pull-up make it high, so duty = fan speed.
@@ -363,12 +505,29 @@ interval:
           else if (rssi >= -75) set(1.0, 0.85, 0.0, 0.4);
           else if (rssi >= -82) set(1.0, 0.35, 0.0, 0.4);
           else                  set(1.0, 0.0, 0.0, 0.4);
+  # Relays 2-4 blink test: toggle every 5 s while their blink switch is on.
+  - interval: 5s
+    then:
+      - lambda: |-
+          bool changed = false;
+          if (id(relay2_blink).state) { id(relay_bits) ^= 0x04; changed = true; }
+          if (id(relay3_blink).state) { id(relay_bits) ^= 0x02; changed = true; }
+          if (id(relay4_blink).state) { id(relay_bits) ^= 0x01; changed = true; }
+          if (changed) id(relay_unit).write_byte(0x11, id(relay_bits));
   # While testing, look for new firmware every 5 minutes (a tiny JSON fetch from GitHub Pages).
   - interval: 5min
     then:
       - script.execute: check_update
 
 script:
+  - id: relay1_auto_off
+    mode: restart
+    then:
+      - delay: 10min
+      - logger.log:
+          level: WARN
+          format: "Relay 1 auto-OFF after 10 min"
+      - switch.turn_off: relay1
   - id: check_update
     mode: single
     then:
