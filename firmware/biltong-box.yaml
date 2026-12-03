@@ -123,6 +123,15 @@ tca9548a:
         channel: 2
       - bus_id: mux_ch3
         channel: 3
+      # Ports 4-7 carry no sensors; defined only so the diagnostics scan can spot a sensor plugged in there.
+      - bus_id: mux_ch4
+        channel: 4
+      - bus_id: mux_ch5
+        channel: 5
+      - bus_id: mux_ch6
+        channel: 6
+      - bus_id: mux_ch7
+        channel: 7
 
 i2c_device:
   id: relay_unit
@@ -784,8 +793,9 @@ script:
             return out;
           };
           std::string r = "Main bus: " + scan(id(bus_main));
-          i2c::I2CBus *ports[4] = {id(mux_ch0), id(mux_ch1), id(mux_ch2), id(mux_ch3)};
-          for (int p = 0; p < 4; p++) {
+          i2c::I2CBus *ports[8] = {id(mux_ch0), id(mux_ch1), id(mux_ch2), id(mux_ch3),
+                                   id(mux_ch4), id(mux_ch5), id(mux_ch6), id(mux_ch7)};
+          for (int p = 0; p < 8; p++) {
             r += " | Port " + std::to_string(p) + ": ";
             std::string found = scan(ports[p]);
             // the mux and relay unit sit on the main bus, so they answer on every port too; hide them

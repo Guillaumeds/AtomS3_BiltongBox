@@ -38,6 +38,8 @@
 
 <h2>I2C bus</h2>
 <p class="muted">What answers on the bus, against what should be there. The bus runs at 50 kHz on G2 (SDA) / G1 (SCL).</p>
+<svg id="board" viewBox="-30 0 540 480" role="img" aria-label="PCA9548 mux board with what answers on each port" style="width:100%;max-width:600px;display:block;margin:8px 0"></svg>
+<p class="muted">Sensors 1–4 must be on ports 0–3 (left side). Ports 4–7 (right side) aren't read.</p>
 <table>
   <thead><tr><th>Where</th><th>Should answer</th><th>Answering</th><th></th></tr></thead>
   <tbody id="scan"></tbody>
@@ -118,13 +120,16 @@ function show() {
   (s.i2c_scan || "").split("|").forEach((p) => { const m = p.split(":"); if (m.length > 1) parts[m[0].trim()] = m.slice(1).join(":").trim(); });
   const expect = [["Main bus", "Main bus", "0x26 0x70", "relay unit 0x26, mux 0x70"]];
   for (let i = 0; i < 4; i++) expect.push([`Mux port ${i} (sensor ${i + 1})`, `Port ${i}`, "0x44", "SHT41 0x44"]);
+  for (let i = 4; i < 8; i++) expect.push([`Mux port ${i}`, `Port ${i}`, "", "nothing"]);
+  drawBoard(parts);
   $("scan").innerHTML = (s.i2c_scan || "").startsWith("not run") ? '<tr><td colspan="4">Scan not run yet</td></tr>' :
     expect.map(([label, key, want, wantText]) => {
       const got = parts[key] || "–";
       const set = new Set(got.split(" "));
-      const ok = want.split(" ").every((a) => set.has(a));
+      const ok = want ? want.split(" ").every((a) => set.has(a)) : (got === "nothing" || got === "–");
       const extra = key === "Main bus" && set.has("0x44") ? ' <span class="bad">· an SHT41 is on the main bus: move it to a mux port</span>' : "";
-      return `<tr><td>${label}</td><td>${wantText}</td><td>${got}${extra}</td><td>${ok ? '<span class="ok">ok</span>' : '<span class="bad">missing</span>'}</td></tr>`;
+      const badWord = want ? "missing" : "move to 0–3";
+      return `<tr><td>${label}</td><td>${wantText}</td><td>${got}${extra}</td><td>${ok ? '<span class="ok">ok</span>' : `<span class="bad">${badWord}</span>`}</td></tr>`;
     }).join("");
   $("logs").textContent = (s.logs && s.logs.length) ? s.logs.slice().reverse().join("\n") : "None since the last restart.";
   $("fw").textContent = s.fw;
@@ -140,6 +145,45 @@ function show() {
     if (document.activeElement !== $("f1s")) $("f1s").value = s.fan1;
     if (document.activeElement !== $("f2s")) $("f2s").value = s.fan2;
   }
+}
+function drawBoard(parts) {
+  const s = S, ns = "http://www.w3.org/2000/svg";
+  const dark = matchMedia("(prefers-color-scheme: dark)").matches;
+  const C = { board: dark ? "#0d1110" : "#1b211f", ink: "#e8ece9", muted: "#9aa39e",
+    ok: "#0a8a1f", bad: "#c62828", warn: "#b7791f", none: dark ? "#2c3431" : "#59635e" };
+  const port = (p) => {
+    const got = parts["Port " + p];
+    const has = got && got.split(" ").includes("0x44");
+    if (p < 4) {
+      const x = s.sensors[p], failed = s.sht_failed && s.sht_failed[p];
+      if (!got) return { c: C.none, t: "not scanned" };
+      if (!has) return { c: C.bad, t: "0x44 missing" };
+      if (failed || x.t === null) return { c: C.warn, t: "0x44, no reading" };
+      return { c: C.ok, t: `${f(x.t)}° ${f(x.h, 0)}%` };
+    }
+    if (has) return { c: C.warn, t: "move to 0–3" };
+    return { c: C.none, t: "empty" };
+  };
+  let h = `<rect x="170" y="50" width="140" height="410" rx="14" fill="${C.board}"/>`;
+  // input connector (top) = from the Atom via the hub
+  const main = parts["Main bus"] || "";
+  const muxOk = main.includes("0x70");
+  h += `<rect x="210" y="38" width="60" height="24" rx="4" fill="#e9e6df" stroke="${muxOk ? C.ok : C.bad}" stroke-width="4"/>`;
+  h += `<text x="240" y="24" text-anchor="middle" font-size="19" font-weight="600" fill="${muxOk ? C.ok : C.bad}">Mux 0x70 ${muxOk ? "found" : "NOT found"}</text>`;
+  const rows = [90, 182, 274, 366];
+  rows.forEach((y, i) => {
+    // left side: ports 0..3 top to bottom; right side: 7..4 top to bottom
+    [[i, "L"], [7 - i, "R"]].forEach(([p, side]) => {
+      const st = port(p), left = side === "L";
+      const bx = left ? 170 : 274;
+      h += `<rect x="${bx}" y="${y}" width="36" height="62" rx="4" fill="#e9e6df" stroke="${st.c}" stroke-width="5"/>`;
+      h += `<text x="${left ? 222 : 258}" y="${y + 38}" text-anchor="middle" font-size="22" font-weight="700" fill="${C.ink}">${p}</text>`;
+      const tx = left ? 158 : 322;
+      h += `<text x="${tx}" y="${y + 26}" text-anchor="${left ? "end" : "start"}" font-size="20" font-weight="700" fill="${st.c}">${p < 4 ? "Sensor " + (p + 1) : "Port " + p}</text>`;
+      h += `<text x="${tx}" y="${y + 52}" text-anchor="${left ? "end" : "start"}" font-size="19" fill="${C.muted}">${st.t}</text>`;
+    });
+  });
+  $("board").innerHTML = h;
 }
 $("rescan").onclick = () => { $("scanNote").textContent = "Scanning…"; set("scan", 1); setTimeout(() => $("scanNote").textContent = "", 3000); };
 $("bAuto").onclick = () => set("manual", 0);
