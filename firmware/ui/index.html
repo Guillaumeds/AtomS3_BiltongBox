@@ -582,7 +582,7 @@ function renderSensors() {
         <div><div class="n">Port ${i}</div><div class="r" id="sr${i}">–</div></div>
         <select id="role${i + 1}" aria-label="Position of the sensor on port ${i}">${ROLES.map((r, k) => `<option value="${k}">${r}</option>`).join("")}</select>
       </div>`).join("");
-    for (let i = 1; i <= 4; i++) $("role" + i).addEventListener("change", (e) => { send("role" + i, e.target.value).catch(() => {}); });
+    for (let i = 1; i <= S.sensors.length; i++) $("role" + i).addEventListener("change", (e) => { send("role" + i, e.target.value).catch(() => {}); });
     box.insertAdjacentHTML("beforeend", '<p class="note" id="emptyPorts" style="margin-top:8px"></p>');
     sensorsBuilt = true;
   }
