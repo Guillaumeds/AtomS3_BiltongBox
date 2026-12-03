@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Biltong Box – basic</title>
+<style>
+  body { font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; margin: 0; padding: 16px; max-width: 640px; color: #1b211f; background: #fff; }
+  @media (prefers-color-scheme: dark) { body { background: #121614; color: #e8ece9; } table td, table th { border-color: #2c3431 !important; } .muted { color: #a3ada8 !important; } }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  h2 { font-size: 16px; margin: 22px 0 6px; }
+  .muted { color: #59635e; font-size: 14px; }
+  table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid #dde1db; }
+  th { font-weight: 600; font-size: 14px; }
+  .ok { color: #0a8a1f; font-weight: 600; }
+  .bad { color: #c62828; font-weight: 600; }
+  .row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 8px 0; }
+  button { font: inherit; padding: 8px 14px; border-radius: 8px; border: 1px solid #9aa39e; background: transparent; color: inherit; cursor: pointer; }
+  button.on { background: #245b4c; border-color: #245b4c; color: #fff; }
+  button:disabled { opacity: .45; cursor: default; }
+  input[type=number] { font: inherit; width: 72px; padding: 6px; border-radius: 8px; border: 1px solid #9aa39e; background: transparent; color: inherit; }
+  label { min-width: 96px; }
+  #err { color: #c62828; font-weight: 600; }
+</style>
+</head>
+<body>
+<h1>Biltong Box – basic</h1>
+<p class="muted">Raw readings and manual switches. <a href="/">Full page</a></p>
+<p id="err"></p>
+
+<h2>Sensors</h2>
+<table>
+  <thead><tr><th>Sensor</th><th>Mux port</th><th>Position</th><th>Temp</th><th>Humidity</th><th>Last reading</th><th>State</th></tr></thead>
+  <tbody id="sens"></tbody>
+</table>
+<p class="muted" id="avg"></p>
+
+<h2>I2C bus</h2>
+<p class="muted">What answers on the bus, against what should be there. The bus runs at 50 kHz on G2 (SDA) / G1 (SCL).</p>
+<table>
+  <thead><tr><th>Where</th><th>Should answer</th><th>Answering</th><th></th></tr></thead>
+  <tbody id="scan"></tbody>
+</table>
+<div class="row"><button id="rescan">Scan again</button><span class="muted" id="scanNote"></span></div>
+<table><tbody>
+  <tr><td>Mux (0x70) right now</td><td id="mux">–</td></tr>
+  <tr><td>Relay unit (0x26) right now</td><td id="rel">–</td></tr>
+  <tr><td>G38 sensor power (3.3 V feed)</td><td id="g38">–</td></tr>
+  <tr><td>Wi-Fi</td><td id="wifi">–</td></tr>
+  <tr><td>Firmware</td><td id="fw">–</td></tr>
+  <tr><td>Running for</td><td id="up">–</td></tr>
+</tbody></table>
+<p class="muted">Raw scan: <code id="scanRaw">–</code></p>
+
+<h2>Recent warnings and errors</h2>
+<pre id="logs" style="white-space:pre-wrap;font-size:13px;background:rgba(127,127,127,.1);padding:10px;border-radius:8px;max-height:320px;overflow:auto">–</pre>
+
+<h2>Control</h2>
+<div class="row"><label>Mode</label>
+  <button id="bAuto">Automatic</button><button id="bMan">Manual</button></div>
+<p class="muted" id="status"></p>
+<p class="muted">Manual mode keeps your switches below until you go back to automatic or the box restarts. The heater turns itself off after 30 minutes in manual mode, and can't come back on within 2 minutes of switching off.</p>
+
+<h2>Fans and relays</h2>
+<table><tbody>
+  <tr><td>Fan 1</td><td id="f1">–</td>
+      <td><div class="row" style="margin:0"><input id="f1s" type="number" min="12" max="100" step="1"> %<button id="f1set">Set</button></div></td></tr>
+  <tr><td>Fan 2</td><td id="f2">–</td>
+      <td><div class="row" style="margin:0"><button id="f2on" class="man">On</button><button id="f2off" class="man">Off</button>
+      <input id="f2s" type="number" min="17" max="100" step="1"> %<button id="f2set">Set</button></div></td></tr>
+  <tr><td>Heater (relay 1)</td><td id="ht">–</td>
+      <td><div class="row" style="margin:0"><button id="hon" class="man">On</button><button id="hoff" class="man">Off</button></div></td></tr>
+  <tr><td>Relay 2</td><td id="r2">–</td><td><button data-r="2" data-v="1">On</button> <button data-r="2" data-v="0">Off</button></td></tr>
+  <tr><td>Relay 3</td><td id="r3">–</td><td><button data-r="3" data-v="1">On</button> <button data-r="3" data-v="0">Off</button></td></tr>
+  <tr><td>Relay 4</td><td id="r4">–</td><td><button data-r="4" data-v="1">On</button> <button data-r="4" data-v="0">Off</button></td></tr>
+</tbody></table>
+
+<div class="row" style="margin-top:20px"><button id="restart">Restart box</button></div>
+
+<script>
+const $ = (i) => document.getElementById(i);
+const ROLES = ["Not used", "Inside: middle", "Inside: front door", "Inside: back", "Outside"];
+const f = (v, d = 1) => v === null || v === undefined ? "–" : Number(v).toFixed(d);
+const onoff = (b) => b ? '<span class="ok">on</span>' : "off";
+let S = null, touched = 0;
+async function set(key, value) {
+  touched = Date.now();
+  try { await fetch("/api/set", { method: "POST", body: new URLSearchParams({ key, value: String(value) }) }); }
+  catch { $("err").textContent = "Couldn't send that to the box."; }
+  setTimeout(poll, 400);
+}
+async function poll() {
+  try {
+    S = await (await fetch("/api/state", { cache: "no-store" })).json();
+    $("err").textContent = "";
+    show();
+  } catch { $("err").textContent = "Can't reach the box. Retrying…"; }
+}
+function show() {
+  const s = S;
+  $("sens").innerHTML = s.sensors.map((x, i) => {
+    const failed = s.sht_failed && s.sht_failed[i];
+    const state = failed ? '<span class="bad">not found at start-up</span>' : x.t === null ? '<span class="bad">no reading</span>' : '<span class="ok">ok</span>';
+    const age = s.sht_age ? s.sht_age[i] : null;
+    const ago = age === null ? "never" : age < 90 ? `${age} s ago` : `${Math.round(age / 60)} min ago`;
+    return `<tr><td>${i + 1}</td><td>${i}</td><td>${ROLES[x.role] || x.role}</td><td>${f(x.t)} °C</td><td>${f(x.h, 0)} %</td><td>${ago}</td><td>${state}</td></tr>`;
+  }).join("");
+  $("avg").textContent = `Inside average ${f(s.t_in)} °C, ${f(s.h_in, 0)} %. Outside ${f(s.t_out)} °C, ${f(s.h_out, 0)} %.`;
+  $("mux").innerHTML = s.i2c_mux ? '<span class="ok">found</span>' : '<span class="bad">not found</span>';
+  $("rel").innerHTML = s.i2c_relay ? '<span class="ok">found</span>' : '<span class="bad">not found</span>';
+  $("wifi").textContent = `${f(s.rssi, 0)} dBm`;
+  $("g38").innerHTML = s.g38 ? '<span class="ok">high (on)</span>' : '<span class="bad">low (off)</span>';
+  $("up").textContent = `${Math.floor(s.uptime / 60)} min`;
+  $("scanRaw").textContent = s.i2c_scan || "–";
+  // compare the scan against what should be there
+  const parts = {};
+  (s.i2c_scan || "").split("|").forEach((p) => { const m = p.split(":"); if (m.length > 1) parts[m[0].trim()] = m.slice(1).join(":").trim(); });
+  const expect = [["Main bus", "Main bus", "0x26 0x70", "relay unit 0x26, mux 0x70"]];
+  for (let i = 0; i < 4; i++) expect.push([`Mux port ${i} (sensor ${i + 1})`, `Port ${i}`, "0x44", "SHT41 0x44"]);
+  $("scan").innerHTML = (s.i2c_scan || "").startsWith("not run") ? '<tr><td colspan="4">Scan not run yet</td></tr>' :
+    expect.map(([label, key, want, wantText]) => {
+      const got = parts[key] || "–";
+      const set = new Set(got.split(" "));
+      const ok = want.split(" ").every((a) => set.has(a));
+      const extra = key === "Main bus" && set.has("0x44") ? ' <span class="bad">· an SHT41 is on the main bus: move it to a mux port</span>' : "";
+      return `<tr><td>${label}</td><td>${wantText}</td><td>${got}${extra}</td><td>${ok ? '<span class="ok">ok</span>' : '<span class="bad">missing</span>'}</td></tr>`;
+    }).join("");
+  $("logs").textContent = (s.logs && s.logs.length) ? s.logs.slice().reverse().join("\n") : "None since the last restart.";
+  $("fw").textContent = s.fw;
+  $("status").textContent = s.status;
+  $("bAuto").className = s.manual ? "" : "on";
+  $("bMan").className = s.manual ? "on" : "";
+  document.querySelectorAll(".man").forEach((b) => b.disabled = !s.manual);
+  $("f1").innerHTML = `${f(s.fan1_out, 0)} % · ${f(s.rpm1, 0)} rpm`;
+  $("f2").innerHTML = s.fan2_on ? `${f(s.fan2_out, 0)} % · ${f(s.rpm2, 0)} rpm` : "off";
+  $("ht").innerHTML = s.heater ? onoff(true) : (s.heater_wait > 0 ? `off (wait ${s.heater_wait} s)` : "off");
+  [2, 3, 4].forEach((n, i) => $("r" + n).innerHTML = onoff(s.relays[i]));
+  if (Date.now() - touched > 4000) {
+    if (document.activeElement !== $("f1s")) $("f1s").value = s.fan1;
+    if (document.activeElement !== $("f2s")) $("f2s").value = s.fan2;
+  }
+}
+$("rescan").onclick = () => { $("scanNote").textContent = "Scanning…"; set("scan", 1); setTimeout(() => $("scanNote").textContent = "", 3000); };
+$("bAuto").onclick = () => set("manual", 0);
+$("bMan").onclick = () => set("manual", 1);
+$("f1set").onclick = () => set("fan1", $("f1s").value);
+$("f2set").onclick = () => set("fan2", $("f2s").value);
+$("f2on").onclick = () => set("fan2on", 1);
+$("f2off").onclick = () => set("fan2on", 0);
+$("hon").onclick = () => set("heat", 1);
+$("hoff").onclick = () => set("heat", 0);
+document.querySelectorAll("[data-r]").forEach((b) => b.onclick = () => set("relay" + b.dataset.r, b.dataset.v));
+$("restart").onclick = () => { if (confirm("Restart the box? It's back in about 20 seconds.")) set("restart", 1); };
+poll();
+setInterval(poll, 2000);
+</script>
+</body>
+</html>

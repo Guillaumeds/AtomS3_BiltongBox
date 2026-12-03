@@ -73,6 +73,28 @@ inline bool pop_cmd(std::string &key, std::string &value) {
   return true;
 }
 
+// Last warnings/errors from the log, for the basic page (logger on_message can run on any task).
+static std::deque<std::string> logs;
+inline void add_log(int level, const char *tag, const char *message) {
+  static const char *names[] = {"", "E", "W", "I", "C", "D", "V", "VV"};
+  char b[160];
+  snprintf(b, sizeof b, "%lus [%s][%s] %s", (unsigned long) (esphome::millis() / 1000),
+           level >= 0 && level < 8 ? names[level] : "?", tag, message);
+  // strip ANSI colour codes
+  std::string line;
+  for (const char *c = b; *c; c++) {
+    if (*c == '\033') { while (*c && *c != 'm') c++; if (!*c) break; continue; }
+    line += *c;
+  }
+  std::lock_guard<std::mutex> lock(mtx);
+  logs.push_back(std::move(line));
+  while (logs.size() > 40) logs.pop_front();
+}
+inline std::deque<std::string> get_logs() {
+  std::lock_guard<std::mutex> lock(mtx);
+  return logs;
+}
+
 // Small helper for building JSON on the main loop.
 inline void jnum(std::string &out, const char *key, float v, int decimals = 1) {
   char b[48];
@@ -104,7 +126,8 @@ class Handler : public AsyncWebHandler {
   bool canHandle(AsyncWebServerRequest *request) const override {
     char buf[AsyncWebServerRequest::URL_BUF_SIZE];
     request->url_to(buf);
-    return strcmp(buf, "/") == 0 || strcmp(buf, "/index.html") == 0 || strncmp(buf, "/api/", 5) == 0;
+    return strcmp(buf, "/") == 0 || strcmp(buf, "/index.html") == 0 || strcmp(buf, "/basic") == 0 ||
+           strncmp(buf, "/api/", 5) == 0;
   }
 
   void handleRequest(AsyncWebServerRequest *request) override {
@@ -113,6 +136,13 @@ class Handler : public AsyncWebHandler {
 
     if (strcmp(buf, "/") == 0 || strcmp(buf, "/index.html") == 0) {
       auto *res = request->beginResponse(200, "text/html", BILTONG_UI_GZ, BILTONG_UI_GZ_LEN);
+      res->addHeader("Content-Encoding", "gzip");
+      res->addHeader("Cache-Control", "no-cache");
+      request->send(res);
+      return;
+    }
+    if (strcmp(buf, "/basic") == 0) {
+      auto *res = request->beginResponse(200, "text/html", BILTONG_BASIC_GZ, BILTONG_BASIC_GZ_LEN);
       res->addHeader("Content-Encoding", "gzip");
       res->addHeader("Cache-Control", "no-cache");
       request->send(res);
