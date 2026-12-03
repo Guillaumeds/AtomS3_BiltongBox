@@ -27,10 +27,12 @@ jobs:
           path: |
             ~/.platformio
             firmware/.esphome
-          key: esphome-${{ env.ESPHOME_VERSION }}-${{ hashFiles('firmware/biltong-box.yaml') }}
+          key: esphome-${{ env.ESPHOME_VERSION }}-${{ hashFiles('firmware/*.yaml', 'firmware/*.h') }}
           restore-keys: esphome-${{ env.ESPHOME_VERSION }}-
       - name: Install ESPHome
         run: pip install "esphome==${ESPHOME_VERSION}"
+      - name: Embed control page
+        run: python3 tools/embed_ui.py
       - name: Version
         run: echo "FW_VERSION=$(date -u +%Y.%m.%d).${{ github.run_number }}" >> "$GITHUB_ENV"
       - name: Compile

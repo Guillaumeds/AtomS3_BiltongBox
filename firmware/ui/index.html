@@ -1,0 +1,802 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#eef0ec" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#121614" media="(prefers-color-scheme: dark)">
+<title>Biltong Box</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='5' y='3' width='22' height='26' rx='3' fill='%23245b4c'/%3E%3Cpath d='M11 8v14M16 8v16M21 8v12' stroke='%23e9c9a3' stroke-width='2.5' stroke-linecap='round'/%3E%3C/svg%3E">
+<style>
+:root {
+  color-scheme: light;
+  --bg: #eef0ec;
+  --surface: #ffffff;
+  --surface-2: #f6f7f4;
+  --ink: #1b211f;
+  --ink-2: #59635e;
+  --ink-3: #8a938e;
+  --line: #dde1db;
+  --accent: #245b4c;          /* spruce: controls, focus */
+  --accent-ink: #ffffff;
+  --heat: #a3362b;            /* heater */
+  --heat-soft: #f4dcd7;
+  --air: #2f6fa8;             /* fan 2 */
+  --air-soft: #dbe8f4;
+  --warn: #8a5a00;
+  --warn-soft: #fbefd2;
+  --s1: #257de0;              /* chart: inside / fan 1 */
+  --s2: #f47230;              /* chart: outside / fan 2 */
+  --f1: #00b894;
+  --f2: #6a4ce2;
+  --radius-l: 18px;
+  --radius-s: 10px;
+  --shadow: 0 1px 2px rgb(20 30 25 / 6%), 0 6px 24px -12px rgb(20 30 25 / 18%);
+  --font: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --bg: #121614;
+    --surface: #1a1f1d;
+    --surface-2: #222826;
+    --ink: #e8ece9;
+    --ink-2: #a3ada8;
+    --ink-3: #75807a;
+    --line: #2c3431;
+    --accent: #5db39a;
+    --accent-ink: #0d1412;
+    --heat: #e3725f;
+    --heat-soft: #3b2420;
+    --air: #6aa9e0;
+    --air-soft: #1d2e3d;
+    --warn: #f0c060;
+    --warn-soft: #3a3020;
+    --s1: #338ced;
+    --s2: #e76624;
+    --f1: #00a888;
+    --f2: #9887ef;
+    --shadow: 0 1px 2px rgb(0 0 0 / 30%), 0 8px 28px -14px rgb(0 0 0 / 60%);
+  }
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0; background: var(--bg); color: var(--ink);
+  font: 15px/1.5 var(--font); font-feature-settings: "tnum" 1, "cv11" 1;
+  -webkit-font-smoothing: antialiased;
+}
+button, input, select { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+.wrap { max-width: 1120px; margin: 0 auto; padding: 20px 16px 48px; padding-left: max(16px, env(safe-area-inset-left)); padding-right: max(16px, env(safe-area-inset-right)); }
+
+/* Header */
+header.top { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin-bottom: 18px; }
+.brand { display: flex; align-items: center; gap: 12px; margin-right: auto; }
+.brand h1 { font-size: 22px; line-height: 1.2; margin: 0; font-weight: 650; letter-spacing: -0.01em; }
+.brand p { margin: 2px 0 0; color: var(--ink-2); font-size: 14px; }
+.logo { width: 38px; height: 38px; border-radius: 11px; background: var(--accent); display: grid; place-items: center; flex: none; }
+.logo svg { width: 22px; height: 22px; }
+.conn { font-size: 13px; color: var(--ink-2); display: flex; align-items: center; gap: 6px; }
+.conn i { width: 8px; height: 8px; border-radius: 50%; background: var(--ink-3); display: inline-block; }
+.conn.ok i { background: #0aac23; }
+.conn.bad i { background: #dc3c3d; }
+
+/* Drying switch */
+.drying { display: flex; align-items: center; gap: 12px; background: var(--surface); border: 1px solid var(--line); border-radius: 999px; padding: 6px 8px 6px 16px; box-shadow: var(--shadow); }
+.drying span { font-weight: 600; }
+.switch { position: relative; width: 52px; height: 30px; border-radius: 999px; border: 0; background: var(--line); cursor: pointer; transition: background .2s; padding: 0; }
+.switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgb(0 0 0 / 25%); transition: transform .2s; }
+.switch[aria-checked="true"] { background: var(--accent); }
+.switch[aria-checked="true"]::after { transform: translateX(22px); }
+.switch.small { width: 42px; height: 24px; }
+.switch.small::after { width: 18px; height: 18px; }
+.switch.small[aria-checked="true"]::after { transform: translateX(18px); }
+
+.banner { display: none; margin: 0 0 16px; padding: 10px 14px; border-radius: var(--radius-s); background: var(--warn-soft); color: var(--warn); font-size: 14px; }
+.banner.show { display: block; }
+
+/* Layout */
+.grid { display: grid; gap: 16px; grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); align-items: start; }
+@media (max-width: 860px) { .grid { grid-template-columns: minmax(0, 1fr); } }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-l); box-shadow: var(--shadow); padding: 20px; }
+.card h2 { font-size: 16px; margin: 0 0 4px; font-weight: 650; }
+.card .sub { color: var(--ink-2); font-size: 13px; margin: 0 0 16px; }
+.full { grid-column: 1 / -1; position: relative; }
+
+/* Hero: the cabinet */
+.hero-top { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 18px; }
+.big { display: flex; gap: 28px; align-items: flex-end; }
+.big .v { font-size: 46px; line-height: 1; font-weight: 640; letter-spacing: -0.03em; }
+.big .v small { font-size: 22px; font-weight: 500; color: var(--ink-2); margin-left: 2px; letter-spacing: 0; }
+.big .l { font-size: 13px; color: var(--ink-2); margin-top: 6px; }
+.status { font-size: 14px; color: var(--ink-2); max-width: 300px; text-align: right; }
+@media (max-width: 560px) { .status { text-align: left; } .big .v { font-size: 40px; } }
+
+.cabinet-row { display: grid; grid-template-columns: 1fr auto; gap: 14px; align-items: stretch; }
+
+.cabinet { position: relative; border: 2px solid var(--ink); border-radius: 14px; background: var(--surface-2); display: flex; flex-direction: column; overflow: hidden; }
+.zones { display: grid; grid-template-columns: repeat(3, 1fr); min-height: 150px; flex: 1; padding: 30px 0 0; }
+.zone { padding: 10px 14px 14px; display: flex; flex-direction: column; justify-content: space-between; min-width: 0; }
+.zone + .zone { border-left: 1px dashed var(--line); }
+.zone .name { font-size: 13px; color: var(--ink-2); }
+.zone .t { font-size: 26px; font-weight: 620; letter-spacing: -0.02em; line-height: 1.1; }
+.zone .h { font-size: 14px; color: var(--ink-2); }
+.zone.empty .t { color: var(--ink-3); font-size: 15px; font-weight: 500; }
+.zone .rails { height: 4px; display: flex; gap: 6px; margin: 8px 0; }
+.zone .rails i { flex: 1; border-radius: 2px; background: repeating-linear-gradient(90deg, var(--line) 0 3px, transparent 3px 9px); }
+.heater { height: 32px; border-top: 1px solid var(--line); display: flex; align-items: center; gap: 8px; padding: 0 12px; font-size: 13px; color: var(--ink-2); transition: background .4s, color .4s; }
+.heater .coil { width: 34px; height: 8px; border-radius: 4px; background: repeating-linear-gradient(90deg, var(--ink-3) 0 4px, transparent 4px 7px); opacity: .6; }
+.heater.on { background: var(--heat-soft); color: var(--heat); font-weight: 600; }
+.heater.on .coil { background: repeating-linear-gradient(90deg, var(--heat) 0 4px, transparent 4px 7px); opacity: 1; }
+.fanbadge { position: absolute; top: 8px; right: 10px; z-index: 1; background: var(--surface); border: 1px solid var(--line); border-radius: 999px; font-size: 12px; padding: 2px 10px 2px 6px; display: flex; align-items: center; gap: 6px; color: var(--ink-2); }
+.fanbadge svg { width: 16px; height: 16px; }
+.fanbadge.on { color: var(--air); border-color: var(--air); background: var(--air-soft); font-weight: 600; }
+.fanbadge.on svg { animation: spin 1.2s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .fanbadge.on svg { animation: none; } * { transition: none !important; } }
+.side { display: grid; gap: 10px; align-content: start; min-width: 170px; }
+.chip { border: 1px solid var(--line); border-radius: var(--radius-s); padding: 10px 12px; background: var(--surface); }
+.chip .k { font-size: 13px; color: var(--ink-2); }
+.chip .vv { font-size: 20px; font-weight: 620; letter-spacing: -0.01em; }
+.chip .vv small { font-size: 14px; color: var(--ink-2); font-weight: 500; }
+
+/* Targets */
+.field { padding: 14px 0; border-top: 1px solid var(--line); }
+.field:first-of-type { border-top: 0; padding-top: 4px; }
+.field .head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 8px; }
+.field .head b { font-weight: 600; }
+.field .hint { font-size: 13px; color: var(--ink-2); margin-top: 8px; }
+.field .hint.err { color: var(--heat); }
+.saved { font-size: 12px; color: var(--ink-3); min-width: 48px; text-align: right; }
+.range { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.range .to { color: var(--ink-2); font-size: 14px; }
+.stepper { display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: var(--radius-s); background: var(--surface-2); overflow: hidden; }
+.stepper button { width: 34px; height: 38px; border: 0; background: transparent; cursor: pointer; font-size: 18px; color: var(--ink-2); }
+.stepper button:hover { background: var(--line); color: var(--ink); }
+.stepper input { width: 58px; height: 38px; border: 0; background: transparent; text-align: center; font-weight: 600; -moz-appearance: textfield; }
+.stepper input::-webkit-outer-spin-button, .stepper input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.unit { color: var(--ink-2); font-size: 14px; }
+.slider { display: flex; align-items: center; gap: 12px; }
+.slider input[type=range] { flex: 1; accent-color: var(--accent); height: 28px; }
+.slider output { min-width: 46px; text-align: right; font-weight: 600; }
+.rpm { font-size: 13px; color: var(--ink-2); }
+
+/* History */
+.hist-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
+.seg { display: inline-flex; background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--radius-s); padding: 3px; }
+.seg button { border: 0; background: transparent; padding: 5px 12px; border-radius: 7px; cursor: pointer; color: var(--ink-2); font-size: 13px; font-weight: 550; }
+.seg button[aria-pressed="true"] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 2px rgb(0 0 0 / 12%); }
+.chart { position: relative; margin-top: 18px; }
+.chart h3 { font-size: 14px; margin: 0; font-weight: 600; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--ink-2); margin: 4px 0 6px; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend i { width: 14px; height: 2px; border-radius: 1px; display: inline-block; }
+.legend i.dash { height: 0; border-top: 2px dashed var(--ink-2); }
+.legend i.band { height: 8px; border-radius: 2px; }
+.chart canvas { width: 100%; display: block; touch-action: pan-y; }
+.tip { position: absolute; pointer-events: none; background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow); border-radius: 10px; padding: 8px 10px; font-size: 12px; min-width: 150px; display: none; z-index: 2; }
+.tip .tt { font-weight: 600; margin-bottom: 4px; }
+.tip .row { display: flex; justify-content: space-between; gap: 12px; color: var(--ink-2); }
+.tip .row b { color: var(--ink); font-weight: 600; }
+.tip .row i { width: 8px; height: 8px; border-radius: 2px; display: inline-block; margin-right: 6px; }
+.empty-hist { color: var(--ink-2); font-size: 14px; padding: 24px 0 8px; display: none; }
+
+/* Sensors */
+.srow { display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; align-items: center; padding: 12px 0; border-top: 1px solid var(--line); }
+.srow:first-of-type { border-top: 0; padding-top: 2px; }
+.srow .n { font-weight: 600; }
+.srow .r { font-size: 13px; color: var(--ink-2); }
+select { border: 1px solid var(--line); background: var(--surface-2); border-radius: var(--radius-s); padding: 8px 32px 8px 10px; appearance: none; cursor: pointer;
+  background-image: linear-gradient(45deg, transparent 50%, var(--ink-2) 50%), linear-gradient(135deg, var(--ink-2) 50%, transparent 50%);
+  background-position: right 15px center, right 10px center; background-size: 5px 5px; background-repeat: no-repeat; }
+
+/* Device */
+details summary { cursor: pointer; list-style: none; display: flex; justify-content: space-between; align-items: center; }
+details summary::-webkit-details-marker { display: none; }
+details summary::after { content: ""; width: 8px; height: 8px; border-right: 2px solid var(--ink-2); border-bottom: 2px solid var(--ink-2); transform: rotate(45deg); transition: transform .2s; margin-right: 4px; }
+details[open] summary::after { transform: rotate(-135deg); }
+dl.kv { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; margin: 16px 0; font-size: 14px; }
+dl.kv dt { color: var(--ink-2); }
+dl.kv dd { margin: 0; }
+.btns { display: flex; gap: 8px; flex-wrap: wrap; }
+.btn { border: 1px solid var(--line); background: var(--surface-2); border-radius: var(--radius-s); padding: 8px 14px; cursor: pointer; font-weight: 550; font-size: 14px; }
+.btn:hover { border-color: var(--ink-3); }
+.btn.danger { color: var(--heat); }
+.rt { display: grid; grid-template-columns: 1fr auto auto; gap: 10px 16px; align-items: center; font-size: 14px; margin-top: 8px; }
+.rt .c { font-size: 12px; color: var(--ink-2); display: flex; align-items: center; gap: 6px; }
+h4 { font-size: 14px; margin: 20px 0 4px; font-weight: 600; }
+.note { font-size: 13px; color: var(--ink-2); margin: 0; }
+footer { color: var(--ink-3); font-size: 12px; text-align: center; margin-top: 24px; }
+@media (max-width: 560px) {
+  .cabinet-row { grid-template-columns: 1fr; }
+  .side { grid-template-columns: repeat(3, 1fr); min-width: 0; }
+  .chip { padding: 8px 10px; }
+  .chip .vv { font-size: 16px; }
+  .chip .vv small { display: block; font-size: 12px; }
+  .zone { padding: 8px 8px 12px; }
+  .zone .t { font-size: 17px; white-space: nowrap; }
+  .zone .h { font-size: 12px; }
+}</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div class="brand">
+      <div class="logo" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="#e9c9a3" stroke-width="2.4" stroke-linecap="round"><path d="M7 4v13M12 4v16M17 4v10"/></svg></div>
+      <div>
+        <h1>Biltong Box</h1>
+        <p class="conn" id="conn"><i></i><span>Connecting…</span></p>
+      </div>
+    </div>
+    <div class="drying">
+      <span id="dryLabel">Drying off</span>
+      <button class="switch" id="drySwitch" role="switch" aria-checked="false" aria-labelledby="dryLabel"></button>
+    </div>
+  </header>
+
+  <div class="banner" id="banner"></div>
+
+  <div class="grid">
+    <!-- The cabinet -->
+    <section class="card" aria-labelledby="h-box">
+      <div class="hero-top">
+        <div>
+          <h2 id="h-box">Inside the box</h2>
+          <div class="big">
+            <div><div class="v" id="tIn">–<small>°C</small></div><div class="l" id="tInRange">Target –</div></div>
+            <div><div class="v" id="hIn">–<small>%</small></div><div class="l" id="hInRange">Target –</div></div>
+          </div>
+        </div>
+        <div class="status" id="statusText" aria-live="polite"></div>
+      </div>
+      <div class="cabinet-row">
+        <div class="cabinet" aria-label="Sensors by position in the box">
+          <div class="fanbadge" id="fanBadge">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="2"/><path d="M12 10c0-4 1-6 4-6s3 4-2 7M14 12c4 0 6 1 6 4s-4 3-7-2M12 14c0 4-1 6-4 6s-3-4 2-7M10 12c-4 0-6-1-6-4s4-3 7 2"/></svg>
+            <span id="fanBadgeText">Fan 2 off</span>
+          </div>
+          <div class="zones">
+            <div class="zone" data-role="2"><div class="name">Front door</div><div class="rails"><i></i></div><div><div class="t">–</div><div class="h"></div></div></div>
+            <div class="zone" data-role="1"><div class="name">Middle</div><div class="rails"><i></i></div><div><div class="t">–</div><div class="h"></div></div></div>
+            <div class="zone" data-role="3"><div class="name">Back</div><div class="rails"><i></i></div><div><div class="t">–</div><div class="h"></div></div></div>
+          </div>
+          <div class="heater" id="heater"><span class="coil" aria-hidden="true"></span><span id="heaterText">Heater off</span></div>
+        </div>
+        <div class="side">
+          <div class="chip"><div class="k">Outside</div><div class="vv" id="outside">–</div></div>
+          <div class="chip"><div class="k">Fan 1</div><div class="vv" id="fan1Chip">–</div></div>
+          <div class="chip"><div class="k">Fan 2</div><div class="vv" id="fan2Chip">–</div></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Targets -->
+    <section class="card" aria-labelledby="h-targets">
+      <h2 id="h-targets">Targets</h2>
+      <p class="sub">Changes save automatically.</p>
+
+      <div class="field">
+        <div class="head"><b>Temperature</b><span class="saved" id="sv-t"></span></div>
+        <div class="range">
+          <span class="stepper"><button type="button" data-step="t_min:-0.5" aria-label="Lower minimum temperature">−</button><input id="t_min" type="number" step="0.5" min="5" max="70" inputmode="decimal" aria-label="Minimum temperature"><button type="button" data-step="t_min:0.5" aria-label="Raise minimum temperature">+</button></span>
+          <span class="to">to</span>
+          <span class="stepper"><button type="button" data-step="t_max:-0.5" aria-label="Lower maximum temperature">−</button><input id="t_max" type="number" step="0.5" min="5" max="70" inputmode="decimal" aria-label="Maximum temperature"><button type="button" data-step="t_max:0.5" aria-label="Raise maximum temperature">+</button></span>
+          <span class="unit">°C</span>
+        </div>
+        <div class="hint" id="hint-t"></div>
+      </div>
+
+      <div class="field">
+        <div class="head"><b>Humidity</b><span class="saved" id="sv-h"></span></div>
+        <div class="range">
+          <span class="stepper"><button type="button" data-step="h_min:-1" aria-label="Lower minimum humidity">−</button><input id="h_min" type="number" step="1" min="0" max="100" inputmode="numeric" aria-label="Minimum humidity"><button type="button" data-step="h_min:1" aria-label="Raise minimum humidity">+</button></span>
+          <span class="to">to</span>
+          <span class="stepper"><button type="button" data-step="h_max:-1" aria-label="Lower maximum humidity">−</button><input id="h_max" type="number" step="1" min="0" max="100" inputmode="numeric" aria-label="Maximum humidity"><button type="button" data-step="h_max:1" aria-label="Raise maximum humidity">+</button></span>
+          <span class="unit">%</span>
+        </div>
+        <div class="hint" id="hint-h"></div>
+      </div>
+
+      <div class="field">
+        <div class="head"><b>Fan 1 speed</b><span class="saved" id="sv-fan1"></span></div>
+        <div class="slider"><input id="fan1" type="range" min="20" max="100" step="5" aria-label="Fan 1 speed"><output id="fan1o">–</output></div>
+        <div class="hint">Always running, so air keeps moving. <span class="rpm" id="rpm1"></span></div>
+      </div>
+
+      <div class="field">
+        <div class="head"><b>Fan 2 speed</b><span class="saved" id="sv-fan2"></span></div>
+        <div class="slider"><input id="fan2" type="range" min="20" max="100" step="5" aria-label="Fan 2 speed"><output id="fan2o">–</output></div>
+        <div class="hint">Runs at this speed while the box is too humid. <span class="rpm" id="rpm2"></span></div>
+      </div>
+    </section>
+
+    <!-- History -->
+    <section class="card full" aria-labelledby="h-hist">
+      <div class="hist-head">
+        <div>
+          <h2 id="h-hist">History</h2>
+          <p class="sub" style="margin:0">One reading a minute, kept on the box for 24 hours. A restart or update clears it.</p>
+        </div>
+        <div class="seg" role="group" aria-label="Time range">
+          <button type="button" data-range="3600" aria-pressed="false">1 h</button>
+          <button type="button" data-range="21600" aria-pressed="true">6 h</button>
+          <button type="button" data-range="86400" aria-pressed="false">24 h</button>
+        </div>
+      </div>
+      <p class="empty-hist" id="emptyHist">The first reading arrives about a minute after the box starts.</p>
+
+      <div class="chart" id="c-temp">
+        <h3>Temperature</h3>
+        <div class="legend">
+          <span><i style="background:var(--s1)"></i>Inside</span>
+          <span><i style="background:var(--s2)"></i>Outside</span>
+          <span><i class="dash"></i>Target range</span>
+          <span><i class="band" style="background:var(--heat)"></i>Heater on</span>
+        </div>
+        <canvas height="220" aria-label="Temperature history chart"></canvas>
+      </div>
+      <div class="chart" id="c-hum">
+        <h3>Humidity</h3>
+        <div class="legend">
+          <span><i style="background:var(--s1)"></i>Inside</span>
+          <span><i style="background:var(--s2)"></i>Outside</span>
+          <span><i class="dash"></i>Target range</span>
+          <span><i class="band" style="background:var(--air)"></i>Fan 2 on</span>
+        </div>
+        <canvas height="220" aria-label="Humidity history chart"></canvas>
+      </div>
+      <div class="chart" id="c-fan">
+        <h3>Fan speeds</h3>
+        <div class="legend">
+          <span><i style="background:var(--f1)"></i>Fan 1</span>
+          <span><i style="background:var(--f2)"></i>Fan 2</span>
+        </div>
+        <canvas height="170" aria-label="Fan speed history chart"></canvas>
+      </div>
+      <div class="tip" id="tip"></div>
+    </section>
+
+    <!-- Sensors -->
+    <section class="card" aria-labelledby="h-sens">
+      <h2 id="h-sens">Sensors</h2>
+      <p class="sub">Choose where each sensor sits. Inside sensors control the heater and fan 2; outside shows the room air.</p>
+      <div id="sensors"></div>
+    </section>
+
+    <!-- Device -->
+    <section class="card">
+      <details>
+        <summary><h2 style="margin:0">Device and tests</h2></summary>
+        <dl class="kv">
+          <dt>Firmware</dt><dd id="fw">–</dd>
+          <dt>Wi-Fi signal</dt><dd id="rssi">–</dd>
+          <dt>Address</dt><dd id="ip">–</dd>
+          <dt>Running for</dt><dd id="uptime">–</dd>
+        </dl>
+        <div class="btns">
+          <button class="btn" type="button" id="btnUpdate">Check for update</button>
+          <button class="btn danger" type="button" id="btnRestart">Restart box</button>
+        </div>
+        <h4>Relay test</h4>
+        <p class="note">Relay 1 is the heater and is only switched by drying control.</p>
+        <div class="rt" id="relayTest"></div>
+      </details>
+    </section>
+  </div>
+  <footer>Biltong Box · AtomS3</footer>
+</div>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const ROLES = ["Not used", "Inside: middle", "Inside: front door", "Inside: back", "Outside"];
+const fmt = (v, d = 1) => (v === null || v === undefined || Number.isNaN(v)) ? "–" : Number(v).toFixed(d);
+let S = null;                 // latest state
+const editing = {};           // key -> timestamp of last local edit (don't overwrite while typing)
+const timers = {};
+
+// ---------- API ----------
+async function api(path, opts) {
+  const r = await fetch(path, Object.assign({ cache: "no-store" }, opts));
+  if (!r.ok) throw new Error(r.status);
+  return r;
+}
+async function send(key, value) {
+  editing[key] = Date.now();
+  await api("/api/set", { method: "POST", body: new URLSearchParams({ key, value: String(value) }) });
+}
+function saveLater(key, value, svId, delay = 600) {
+  editing[key] = Date.now();
+  if (svId) $(svId).textContent = "Saving…";
+  clearTimeout(timers[key]);
+  timers[key] = setTimeout(async () => {
+    try { await send(key, value); if (svId) { $(svId).textContent = "Saved"; setTimeout(() => { if ($(svId).textContent === "Saved") $(svId).textContent = ""; }, 1800); } }
+    catch { if (svId) $(svId).textContent = "Not saved"; }
+  }, delay);
+}
+const fresh = (k) => !editing[k] || Date.now() - editing[k] > 4000;
+
+// ---------- state polling ----------
+let failCount = 0;
+async function poll() {
+  try {
+    const r = await api("/api/state");
+    S = await r.json();
+    failCount = 0;
+    setConn(true);
+    render();
+  } catch {
+    failCount++;
+    if (failCount >= 2) setConn(false);
+  }
+  setTimeout(poll, 2000);
+}
+function setConn(ok) {
+  const c = $("conn");
+  c.className = "conn " + (ok ? "ok" : "bad");
+  c.querySelector("span").textContent = ok ? "Live" : "Can't reach the box";
+  const b = $("banner");
+  b.textContent = ok ? "" : "Can't reach the box. Check that it's powered and on your Wi-Fi; this page keeps retrying.";
+  b.classList.toggle("show", !ok);
+}
+
+function render() {
+  const s = S;
+  // drying
+  if (fresh("drying")) {
+    $("drySwitch").setAttribute("aria-checked", s.drying);
+    $("dryLabel").textContent = s.drying ? "Drying on" : "Drying off";
+  }
+  // big numbers
+  $("tIn").innerHTML = fmt(s.t_in) + "<small>°C</small>";
+  $("hIn").innerHTML = fmt(s.h_in, 0) + "<small>%</small>";
+  $("tInRange").textContent = `Target ${fmt(s.t_min)}–${fmt(s.t_max)} °C`;
+  $("hInRange").textContent = `Target ${fmt(s.h_min, 0)}–${fmt(s.h_max, 0)} %`;
+  $("statusText").textContent = s.status || "";
+  // zones
+  document.querySelectorAll(".zone").forEach((z) => {
+    const role = Number(z.dataset.role);
+    const list = s.sensors.map((x, i) => ({ ...x, i })).filter((x) => x.role === role);
+    const valid = list.filter((x) => x.t !== null);
+    z.classList.toggle("empty", !valid.length);
+    if (!list.length) { z.querySelector(".t").textContent = "No sensor"; z.querySelector(".h").textContent = ""; return; }
+    if (!valid.length) { z.querySelector(".t").textContent = "No reading"; z.querySelector(".h").textContent = "Sensor " + list.map((x) => x.i + 1).join(", "); return; }
+    const avg = (k) => { const v = list.filter((x) => x[k] !== null); return v.reduce((a, x) => a + x[k], 0) / v.length; };
+    z.querySelector(".t").textContent = fmt(avg("t")) + " °C";
+    z.querySelector(".h").textContent = fmt(avg("h"), 0) + " %";
+    z.title = "Sensor " + list.map((x) => x.i + 1).join(", ");
+  });
+  $("outside").innerHTML = s.t_out === null ? "<small>No outside sensor</small>" : `${fmt(s.t_out)} °C <small>${fmt(s.h_out, 0)} %</small>`;
+  // heater + fans
+  const h = $("heater");
+  h.classList.toggle("on", s.heater);
+  $("heaterText").textContent = s.heater ? "Heater on" : (s.heater_wait > 0 ? `Heater off · can restart in ${mmss(s.heater_wait)}` : "Heater off");
+  const fb = $("fanBadge");
+  fb.classList.toggle("on", s.fan2_on);
+  $("fanBadgeText").textContent = s.fan2_on ? "Fan 2 on" : "Fan 2 off";
+  $("fan1Chip").innerHTML = `${fmt(s.fan1_out, 0)} % <small>${fmt(s.rpm1, 0)} rpm</small>`;
+  $("fan2Chip").innerHTML = s.fan2_on ? `${fmt(s.fan2_out, 0)} % <small>${fmt(s.rpm2, 0)} rpm</small>` : "Off";
+  // targets
+  for (const k of ["t_min", "t_max", "h_min", "h_max"]) if (fresh(k) && document.activeElement !== $(k)) $(k).value = k[0] === "t" ? fmt(s[k]) : fmt(s[k], 0);
+  for (const k of ["fan1", "fan2"]) if (fresh(k) && document.activeElement !== $(k)) { $(k).value = s[k]; $(k + "o").textContent = s[k] + " %"; }
+  $("rpm1").textContent = s.rpm1 !== null ? `Now ${fmt(s.rpm1, 0)} rpm.` : "";
+  $("rpm2").textContent = s.fan2_on ? `Now ${fmt(s.rpm2, 0)} rpm.` : "";
+  checkRanges();
+  // sensors
+  renderSensors();
+  // device
+  $("fw").textContent = s.fw + (s.update_available ? " (update available)" : "");
+  $("rssi").textContent = s.rssi === null ? "–" : `${s.rssi} dBm · ${s.rssi >= -60 ? "excellent" : s.rssi >= -67 ? "good" : s.rssi >= -75 ? "fair" : s.rssi >= -82 ? "weak" : "very weak"}`;
+  $("ip").textContent = s.ip || location.host;
+  $("uptime").textContent = dur(s.uptime);
+  renderRelays();
+}
+const mmss = (x) => `${Math.floor(x / 60)}:${String(Math.floor(x % 60)).padStart(2, "0")}`;
+function dur(sec) {
+  if (sec === null) return "–";
+  const d = Math.floor(sec / 86400), h = Math.floor(sec % 86400 / 3600), m = Math.floor(sec % 3600 / 60);
+  return d ? `${d} d ${h} h` : h ? `${h} h ${m} min` : `${m} min`;
+}
+
+function checkRanges() {
+  const tmin = parseFloat($("t_min").value), tmax = parseFloat($("t_max").value);
+  const hmin = parseFloat($("h_min").value), hmax = parseFloat($("h_max").value);
+  const ht = $("hint-t"), hh = $("hint-h");
+  if (tmin >= tmax) { ht.textContent = "The lower temperature must be below the upper one. The heater stays off until this is fixed."; ht.classList.add("err"); }
+  else { ht.textContent = `Heater switches on below ${fmt(tmin)} °C and off above ${fmt(tmax)} °C.`; ht.classList.remove("err"); }
+  if (hmin >= hmax) { hh.textContent = "The lower humidity must be below the upper one. Fan 2 stays off until this is fixed."; hh.classList.add("err"); }
+  else { hh.textContent = `Fan 2 starts above ${fmt(hmax, 0)} % and stops below ${fmt(hmin, 0)} %.`; hh.classList.remove("err"); }
+}
+
+let sensorsBuilt = false;
+function renderSensors() {
+  const box = $("sensors");
+  if (!sensorsBuilt) {
+    box.innerHTML = S.sensors.map((_, i) => `
+      <div class="srow">
+        <div><div class="n">Sensor ${i + 1}${i === 3 ? " (long cable)" : ""}</div><div class="r" id="sr${i}">–</div></div>
+        <select id="role${i + 1}" aria-label="Position of sensor ${i + 1}">${ROLES.map((r, k) => `<option value="${k}">${r}</option>`).join("")}</select>
+      </div>`).join("");
+    for (let i = 1; i <= 4; i++) $("role" + i).addEventListener("change", (e) => { send("role" + i, e.target.value).catch(() => {}); });
+    sensorsBuilt = true;
+  }
+  S.sensors.forEach((x, i) => {
+    $("sr" + i).textContent = x.t === null ? "No reading" : `${fmt(x.t)} °C · ${fmt(x.h, 0)} %`;
+    const sel = $("role" + (i + 1));
+    if (fresh("role" + (i + 1)) && document.activeElement !== sel) sel.value = x.role;
+  });
+}
+
+let relaysBuilt = false;
+function renderRelays() {
+  const box = $("relayTest");
+  if (!relaysBuilt) {
+    box.innerHTML = [2, 3, 4].map((n) => `
+      <span>Relay ${n}</span>
+      <label class="c">On <button class="switch small" role="switch" aria-checked="false" id="rl${n}" aria-label="Relay ${n} on"></button></label>
+      <label class="c">Blink 5 s <button class="switch small" role="switch" aria-checked="false" id="bl${n}" aria-label="Relay ${n} blink every 5 seconds"></button></label>`).join("");
+    for (const n of [2, 3, 4]) {
+      $("rl" + n).addEventListener("click", (e) => toggle(e.currentTarget, "relay" + n));
+      $("bl" + n).addEventListener("click", (e) => toggle(e.currentTarget, "blink" + n));
+    }
+    relaysBuilt = true;
+  }
+  [2, 3, 4].forEach((n, i) => {
+    if (fresh("relay" + n)) $("rl" + n).setAttribute("aria-checked", S.relays[i]);
+    if (fresh("blink" + n)) $("bl" + n).setAttribute("aria-checked", S.blink[i]);
+  });
+}
+function toggle(btn, key) {
+  const on = btn.getAttribute("aria-checked") !== "true";
+  btn.setAttribute("aria-checked", on);
+  send(key, on ? 1 : 0).catch(() => {});
+  return on;
+}
+
+// ---------- controls ----------
+$("drySwitch").addEventListener("click", (e) => {
+  const on = toggle(e.currentTarget, "drying");
+  $("dryLabel").textContent = on ? "Drying on" : "Drying off";
+});
+document.querySelectorAll("[data-step]").forEach((b) => b.addEventListener("click", () => {
+  const [k, d] = b.dataset.step.split(":");
+  const inp = $(k);
+  const v = Math.min(+inp.max, Math.max(+inp.min, (parseFloat(inp.value) || 0) + parseFloat(d)));
+  inp.value = k[0] === "t" ? v.toFixed(1) : v.toFixed(0);
+  inp.dispatchEvent(new Event("input"));
+}));
+for (const k of ["t_min", "t_max", "h_min", "h_max"]) {
+  $(k).addEventListener("input", () => {
+    checkRanges();
+    const v = parseFloat($(k).value);
+    if (!Number.isNaN(v)) saveLater(k, v, k[0] === "t" ? "sv-t" : "sv-h");
+  });
+}
+for (const k of ["fan1", "fan2"]) {
+  $(k).addEventListener("input", () => { $(k + "o").textContent = $(k).value + " %"; saveLater(k, $(k).value, "sv-" + k, 400); });
+}
+$("btnUpdate").addEventListener("click", async (e) => { e.currentTarget.textContent = "Checking…"; await send("update", 1).catch(() => {}); setTimeout(() => { $("btnUpdate").textContent = "Check for update"; }, 20000); });
+$("btnRestart").addEventListener("click", async () => {
+  if (!confirm("Restart the box? It's back in about 20 seconds. The heater turns off while it restarts, and the 24 h history is cleared.")) return;
+  await send("restart", 1).catch(() => {});
+});
+
+// ---------- history ----------
+let H = null, range = 21600, hoverT = null;
+document.querySelectorAll("[data-range]").forEach((b) => b.addEventListener("click", () => {
+  document.querySelectorAll("[data-range]").forEach((x) => x.setAttribute("aria-pressed", x === b));
+  range = +b.dataset.range; drawAll();
+}));
+
+async function loadHistory() {
+  try {
+    const buf = await (await api("/api/history")).arrayBuffer();
+    const dv = new DataView(buf);
+    const n = dv.getUint16(2, true), iv = dv.getUint16(4, true), rs = dv.getUint16(6, true), age = dv.getUint32(8, true);
+    const now = Date.now(), newest = now - age * 1000;
+    const g = (o, k) => { const v = dv.getInt16(o + k, true); return v === -32768 ? NaN : v / 10; };
+    const rows = [];
+    for (let i = 0; i < n; i++) {
+      const o = 12 + i * rs;
+      rows.push({
+        t: newest - (n - 1 - i) * iv * 1000,
+        tin: g(o, 0), hin: g(o, 2), tout: g(o, 4), hout: g(o, 6),
+        tmin: g(o, 8), tmax: g(o, 10), hmin: g(o, 12), hmax: g(o, 14),
+        rpm1: dv.getUint16(o + 16, true), rpm2: dv.getUint16(o + 18, true),
+        f1: dv.getUint8(o + 20), f2: dv.getUint8(o + 21), heat: !!(dv.getUint8(o + 22) & 1),
+      });
+    }
+    H = { rows, iv };
+    $("emptyHist").style.display = n ? "none" : "block";
+    drawAll();
+  } catch { /* keep last */ }
+  setTimeout(loadHistory, 60000);
+}
+
+const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const charts = [
+  { el: "c-temp", unit: "°C", d: 1,
+    series: [{ k: "tin", c: "--s1", label: "Inside" }, { k: "tout", c: "--s2", label: "Outside" }],
+    targets: ["tmin", "tmax"], band: { k: "heat", c: "--heat", label: "Heater" } },
+  { el: "c-hum", unit: "%", d: 0,
+    series: [{ k: "hin", c: "--s1", label: "Inside" }, { k: "hout", c: "--s2", label: "Outside" }],
+    targets: ["hmin", "hmax"], band: { k: (r) => r.f2 > 0, c: "--air", label: "Fan 2" } },
+  { el: "c-fan", unit: "%", d: 0, fixed: [0, 100], step: true,
+    series: [{ k: "f1", c: "--f1", label: "Fan 1" }, { k: "f2", c: "--f2", label: "Fan 2" }], extra: (r) => [["Fan 1 rpm", r.rpm1], ["Fan 2 rpm", r.rpm2]] },
+];
+
+function visibleRows() {
+  if (!H) return [];
+  const t0 = Date.now() - range * 1000;
+  return H.rows.filter((r) => r.t >= t0);
+}
+
+function niceTicks(lo, hi, count) {
+  const span = hi - lo || 1, raw = span / count, mag = 10 ** Math.floor(Math.log10(raw));
+  const step = [1, 2, 2.5, 5, 10].map((m) => m * mag).find((s) => span / s <= count) || 10 * mag;
+  const out = []; for (let v = Math.ceil(lo / step) * step; v <= hi + 1e-9; v += step) out.push(+v.toFixed(6));
+  return out;
+}
+
+function drawAll() { charts.forEach(draw); }
+
+function draw(ch) {
+  const wrap = $(ch.el), cv = wrap.querySelector("canvas");
+  if (!cv.dataset.h) cv.dataset.h = cv.getAttribute("height");
+  const dpr = window.devicePixelRatio || 1, W = cv.clientWidth, Hh = +cv.dataset.h;
+  cv.style.height = Hh + "px";
+  cv.width = Math.round(W * dpr); cv.height = Math.round(Hh * dpr);
+  const g = cv.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, Hh);
+  const rows = visibleRows();
+  const padL = 40, padR = 64, padT = 8, bandH = ch.band ? 12 : 0, padB = 22 + bandH + (ch.band ? 6 : 0);
+  const pw = W - padL - padR, ph = Hh - padT - padB;
+  const now = Date.now(), t0 = now - range * 1000;
+  const x = (t) => padL + (t - t0) / (range * 1000) * pw;
+  // y domain
+  let lo, hi;
+  if (ch.fixed) [lo, hi] = ch.fixed;
+  else {
+    const vals = [];
+    rows.forEach((r) => { ch.series.forEach((s) => isFinite(r[s.k]) && vals.push(r[s.k])); (ch.targets || []).forEach((k) => isFinite(r[k]) && vals.push(r[k])); });
+    if (!vals.length) { lo = 0; hi = ch.unit === "%" ? 100 : 40; }
+    else { lo = Math.min(...vals); hi = Math.max(...vals); const p = Math.max(1, (hi - lo) * 0.12); lo -= p; hi += p; }
+  }
+  const y = (v) => padT + (1 - (v - lo) / (hi - lo)) * ph;
+  ch._geo = { x, padL, pw, t0, W };
+  // grid + y labels
+  g.font = "11px " + css("--font"); g.textBaseline = "middle";
+  g.strokeStyle = css("--line"); g.fillStyle = css("--ink-3"); g.lineWidth = 1;
+  niceTicks(lo, hi, 4).forEach((v) => {
+    const yy = Math.round(y(v)) + 0.5;
+    g.beginPath(); g.moveTo(padL, yy); g.lineTo(padL + pw, yy); g.stroke();
+    g.textAlign = "right"; g.fillText(v + (ch.unit === "°C" ? "°" : "%"), padL - 6, yy);
+  });
+  // x labels
+  const minGap = 64, steps = [300e3, 600e3, 900e3, 1800e3, 3600e3, 7200e3, 3 * 3600e3, 4 * 3600e3, 6 * 3600e3, 12 * 3600e3];
+  const tickMs = steps.find((st) => pw * st / (range * 1000) >= minGap) || 12 * 3600e3;
+  g.textAlign = "center"; g.textBaseline = "top";
+  for (let t = Math.ceil(t0 / tickMs) * tickMs; t <= now; t += tickMs) {
+    const d = new Date(t);
+    g.fillText(d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }), x(t), Hh - 16);
+  }
+  // band lane (heater / fan 2)
+  if (ch.band) {
+    const yb = padT + ph + 6, val = typeof ch.band.k === "function" ? ch.band.k : (r) => r[ch.band.k];
+    g.fillStyle = css("--surface-2"); roundRect(g, padL, yb, pw, bandH, 3); g.fill();
+    g.fillStyle = css(ch.band.c);
+    const step = (H ? H.iv : 60) * 1000;
+    let start = null;
+    rows.forEach((r, i) => {
+      const on = val(r);
+      if (on && start === null) start = r.t;
+      const last = i === rows.length - 1;
+      if (start !== null && (!on || last)) {
+        const end = on ? r.t + step : r.t;
+        const x0 = Math.max(padL, x(start)), x1 = Math.min(padL + pw, x(end));
+        if (x1 - x0 > 0.5) { roundRect(g, x0, yb + 1, Math.max(2, x1 - x0 - 1), bandH - 2, 2); g.fill(); }
+        start = null;
+      }
+    });
+  }
+  // targets (dashed step lines)
+  (ch.targets || []).forEach((k) => {
+    g.save(); g.setLineDash([5, 4]); g.strokeStyle = css("--ink-2"); g.lineWidth = 1.5;
+    path(g, rows, (r) => r[k], x, y, true); g.restore();
+  });
+  // series
+  const ends = [];
+  ch.series.forEach((s) => {
+    g.strokeStyle = css(s.c); g.lineWidth = 2; g.lineJoin = "round"; g.lineCap = "round";
+    path(g, rows, (r) => r[s.k], x, y, !!ch.step);
+    const lastR = [...rows].reverse().find((r) => isFinite(r[s.k]));
+    if (lastR) ends.push({ y: y(lastR[s.k]), label: s.label, c: s.c });
+  });
+  // direct end labels (de-overlapped)
+  ends.sort((a, b) => a.y - b.y);
+  for (let i = 1; i < ends.length; i++) if (ends[i].y - ends[i - 1].y < 14) ends[i].y = ends[i - 1].y + 14;
+  g.textAlign = "left"; g.textBaseline = "middle"; g.font = "600 11px " + css("--font");
+  ends.forEach((e) => { g.fillStyle = css(e.c); g.fillRect(padL + pw + 6, e.y - 1, 6, 2); g.fillStyle = css("--ink-2"); g.fillText(e.label, padL + pw + 15, e.y); });
+  // hover crosshair
+  if (hoverT !== null && hoverT >= t0) {
+    const xx = Math.round(x(hoverT)) + 0.5;
+    g.strokeStyle = css("--ink-3"); g.lineWidth = 1; g.setLineDash([]);
+    g.beginPath(); g.moveTo(xx, padT); g.lineTo(xx, padT + ph + bandH + 6); g.stroke();
+    const r = nearest(hoverT);
+    if (r) ch.series.forEach((s) => {
+      if (!isFinite(r[s.k])) return;
+      g.beginPath(); g.arc(x(r.t), y(r[s.k]), 4, 0, 7); g.fillStyle = css(s.c); g.fill();
+      g.lineWidth = 2; g.strokeStyle = css("--surface"); g.stroke();
+    });
+  }
+}
+function path(g, rows, val, x, y, step) {
+  g.beginPath(); let pen = false, prevY = 0;
+  rows.forEach((r) => {
+    const v = val(r);
+    if (!isFinite(v)) { pen = false; return; }
+    const xx = x(r.t), yy = y(v);
+    if (!pen) { g.moveTo(xx, yy); pen = true; }
+    else if (step) { g.lineTo(xx, prevY); g.lineTo(xx, yy); }
+    else g.lineTo(xx, yy);
+    prevY = yy;
+  });
+  g.stroke();
+}
+function roundRect(g, x, y, w, h, r) { g.beginPath(); g.roundRect ? g.roundRect(x, y, w, h, r) : g.rect(x, y, w, h); }
+function nearest(t) {
+  const rows = visibleRows(); if (!rows.length) return null;
+  let best = rows[0]; for (const r of rows) if (Math.abs(r.t - t) < Math.abs(best.t - t)) best = r;
+  return Math.abs(best.t - t) <= (H.iv * 1000) ? best : null;
+}
+
+// hover / touch: shared crosshair, tooltip in the chart under the pointer
+charts.forEach((ch) => {
+  const cv = $(ch.el).querySelector("canvas");
+  const move = (e) => {
+    if (!ch._geo) return;
+    const rect = cv.getBoundingClientRect(), px = e.clientX - rect.left;
+    const { padL, pw, t0 } = ch._geo;
+    if (px < padL || px > padL + pw) { leave(); return; }
+    hoverT = t0 + (px - padL) / pw * range * 1000;
+    const r = nearest(hoverT);
+    drawAll();
+    showTip(ch, r, e.clientX, rect.top + window.scrollY);
+  };
+  const leave = () => { hoverT = null; $("tip").style.display = "none"; drawAll(); };
+  cv.addEventListener("pointermove", move);
+  cv.addEventListener("pointerdown", move);
+  cv.addEventListener("pointerleave", leave);
+});
+function showTip(ch, r, clientX, top) {
+  const tip = $("tip");
+  if (!r) { tip.style.display = "none"; return; }
+  const rows = [];
+  if (ch.el !== "c-fan") {
+    ch.series.forEach((s) => rows.push([s.label, isFinite(r[s.k]) ? fmt(r[s.k], ch.d) + " " + ch.unit : "–", s.c]));
+    const [a, b] = ch.targets;
+    rows.push(["Target", `${fmt(r[a], ch.d)}–${fmt(r[b], ch.d)} ${ch.unit}`]);
+    rows.push(ch.el === "c-temp" ? ["Heater", r.heat ? "on" : "off"] : ["Fan 2", r.f2 > 0 ? "on" : "off"]);
+  } else {
+    rows.push(["Fan 1", `${r.f1} % · ${r.rpm1} rpm`, "--f1"], ["Fan 2", r.f2 ? `${r.f2} % · ${r.rpm2} rpm` : "off", "--f2"]);
+  }
+  tip.innerHTML = `<div class="tt">${new Date(r.t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hourCycle: "h23" })}</div>` +
+    rows.map(([k, v, c]) => `<div class="row"><span>${c ? `<i style="background:var(${c})"></i>` : ""}${k}</span><b>${v}</b></div>`).join("");
+  tip.style.display = "block";
+  const card = tip.parentElement.getBoundingClientRect();
+  const cvTop = $(ch.el).getBoundingClientRect().top - card.top;
+  let left = clientX - card.left + 14;
+  if (left + tip.offsetWidth > card.width - 8) left = clientX - card.left - tip.offsetWidth - 14;
+  tip.style.left = Math.max(8, left) + "px";
+  tip.style.top = (cvTop + 40) + "px";
+}
+
+new ResizeObserver(() => drawAll()).observe(document.querySelector(".wrap"));
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", drawAll);
+setInterval(() => { if (hoverT === null) drawAll(); }, 30000);
+
+poll();
+loadHistory();
+</script>
+</body>
+</html>

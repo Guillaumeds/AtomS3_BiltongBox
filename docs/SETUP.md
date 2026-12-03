@@ -65,4 +65,20 @@ Status LED: blue fast blink = joining Wi-Fi; purple slow blink = hotspot on; a s
 - The heater can't come back on within 2 minutes of switching off (protects the relay from PSU inrush).
   The Status line says when it's waiting.
 - Settings are remembered through restarts and updates.
-- Relays 2–4 test switches are at the bottom of the page.
+- Relays 2–4 test switches are under "Device and tests".
+
+## 7. Control page
+
+The Atom serves its own page at <http://biltong-box.local/> (source: `firmware/ui/index.html`,
+packed into the firmware by `tools/embed_ui.py`; API in `firmware/biltong_web.h`):
+
+- **Inside the box**: average inside temperature and humidity, each sensor drawn at its position
+  (front door / middle / back), heater and fan 2 state, outside air.
+- **Targets**: temperature and humidity ranges and both fan speeds; saved as you change them.
+- **History**: temperature, humidity and fan charts with the target ranges and heater / fan 2 periods.
+  One sample a minute, 24 h, held in the Atom's memory (cleared by a restart or update).
+- **Sensors**: set each sensor's position. Only inside sensors are used for control.
+- **Device and tests**: firmware, Wi-Fi, update check, restart, relays 2–4 test switches.
+
+API: `GET /api/state` (JSON), `GET /api/history` (binary, format in `biltong_web.h`),
+`POST /api/set` with form fields `key` and `value`.
