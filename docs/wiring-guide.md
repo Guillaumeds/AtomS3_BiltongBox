@@ -209,7 +209,7 @@ Diode legs: bend the last 11 mm back onto itself the same way.
 | Fan PWM ch 2 (fans 3+4) | G5 | 25 kHz |
 | Fan tach ch 1 / ch 2 | G8 / G39 | Pulse counter, internal pull-up, 2 pulses/rev |
 | Spare | G6 | Unused (capped) |
-| Relays | I2C 0x26 | Reg 0x11: bit 3 = relay 1 … bit 0 = relay 4 |
+| Relays | I2C 0x26 | Reg 0x11: bit 0 = relay 1 … bit 3 = relay 4 (confirmed on the hardware) |
 | Mux | I2C 0x70 | Write `1<<n` to select port n (0–3) |
 | SHT41 | I2C 0x44 behind mux | 0xFD high-precision read |
 

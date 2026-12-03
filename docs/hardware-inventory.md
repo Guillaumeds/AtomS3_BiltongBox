@@ -120,8 +120,8 @@ Registers (I2C 0x26):
 | Reg | Bit(s) | Function |
 |---|---|---|
 | 0x10 | 0 | LED sync mode: 0 = manual (LEDs set independently), 1 = auto (LED follows relay) |
-| 0x11 | 7..4 | LED1..LED4 (1 = on) |
-| 0x11 | 3..0 | RELAY1..RELAY4 (**bit 3 = relay 1, bit 0 = relay 4**; 1 = on) |
+| 0x11 | 7..4 | LEDs, probably the same order as the relays (bit 4 = LED 1; not needed in sync mode) (1 = on) |
+| 0x11 | 3..0 | RELAY4..RELAY1 (**bit 0 = relay 1, bit 3 = relay 4**, confirmed on the hardware; 1 = on) |
 
 Safety: mains wiring stays physically separated from the low-voltage wiring. Fuse every mains load.
 

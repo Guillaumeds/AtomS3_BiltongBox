@@ -6,7 +6,7 @@
 #   Sensor-branch 3.3 V feed ........ G38 (Port A yellow), driven HIGH before I2C starts
 #   I2C (Atom's own Grove → HUB) ..... SDA G2, SCL G1, 50 kHz
 #     PCA9548 mux 0x70, ports 0-3 → SHT41 #1-#4 (0x44 each; #4 = far one via the Qwiic Adapter)
-#     4Relay U097 0x26 on the main bus: reg 0x10 = 1 (LEDs follow relays), reg 0x11 bit 3 = relay 1 … bit 0 = relay 4
+#     4Relay U097 0x26 on the main bus: reg 0x10 = 1 (LEDs follow relays), reg 0x11 bit 0 = relay 1 … bit 3 = relay 4 (checked on the hardware)
 #   Relay 1 switches the heater PSU's mains. Its inrush current can weld the contacts if it's switched
 #   often, so relay 1 never blinks, waits 2 min after OFF before it can go ON again, and turns itself
 #   OFF after 10 min (test-stage safety until the thermostat logic exists).
@@ -163,7 +163,7 @@ switch:
     id: relay1
     name: "Relay 1 (heater)"
     restore_mode: ALWAYS_OFF
-    lambda: return id(relay_bits) & 0x08;
+    lambda: return id(relay_bits) & 0x01;
     turn_on_action:
       - lambda: |-
           uint32_t since = millis() - id(relay1_off_at);
@@ -172,13 +172,13 @@ switch:
                      (unsigned) ((120000 - since) / 1000));
             return;
           }
-          id(relay_bits) |= 0x08;
+          id(relay_bits) |= 0x01;
           id(relay_unit).write_byte(0x11, id(relay_bits));
           id(relay1_auto_off).execute();
     turn_off_action:
       - lambda: |-
-          if (id(relay_bits) & 0x08) id(relay1_off_at) = millis();
-          id(relay_bits) &= ~0x08;
+          if (id(relay_bits) & 0x01) id(relay1_off_at) = millis();
+          id(relay_bits) &= ~0x01;
           id(relay_unit).write_byte(0x11, id(relay_bits));
           id(relay1_auto_off).stop();
     web_server:
@@ -188,15 +188,15 @@ switch:
     id: relay2
     name: "Relay 2 (empty)"
     restore_mode: ALWAYS_OFF
-    lambda: return id(relay_bits) & 0x04;
+    lambda: return id(relay_bits) & 0x02;
     turn_on_action:
       - lambda: |-
-          id(relay_bits) |= 0x04;
+          id(relay_bits) |= 0x02;
           id(relay_unit).write_byte(0x11, id(relay_bits));
     turn_off_action:
       - switch.turn_off: relay2_blink
       - lambda: |-
-          id(relay_bits) &= ~0x04;
+          id(relay_bits) &= ~0x02;
           id(relay_unit).write_byte(0x11, id(relay_bits));
     web_server:
       sorting_group_id: grp_relays
@@ -208,7 +208,7 @@ switch:
     restore_mode: ALWAYS_OFF
     turn_off_action:
       - lambda: |-
-          id(relay_bits) &= ~0x04;
+          id(relay_bits) &= ~0x02;
           id(relay_unit).write_byte(0x11, id(relay_bits));
     web_server:
       sorting_group_id: grp_relays
@@ -217,15 +217,15 @@ switch:
     id: relay3
     name: "Relay 3 (empty)"
     restore_mode: ALWAYS_OFF
-    lambda: return id(relay_bits) & 0x02;
+    lambda: return id(relay_bits) & 0x04;
     turn_on_action:
       - lambda: |-
-          id(relay_bits) |= 0x02;
+          id(relay_bits) |= 0x04;
           id(relay_unit).write_byte(0x11, id(relay_bits));
     turn_off_action:
       - switch.turn_off: relay3_blink
       - lambda: |-
-          id(relay_bits) &= ~0x02;
+          id(relay_bits) &= ~0x04;
           id(relay_unit).write_byte(0x11, id(relay_bits));
     web_server:
       sorting_group_id: grp_relays
@@ -237,7 +237,7 @@ switch:
     restore_mode: ALWAYS_OFF
     turn_off_action:
       - lambda: |-
-          id(relay_bits) &= ~0x02;
+          id(relay_bits) &= ~0x04;
           id(relay_unit).write_byte(0x11, id(relay_bits));
     web_server:
       sorting_group_id: grp_relays
@@ -246,15 +246,15 @@ switch:
     id: relay4
     name: "Relay 4 (empty)"
     restore_mode: ALWAYS_OFF
-    lambda: return id(relay_bits) & 0x01;
+    lambda: return id(relay_bits) & 0x08;
     turn_on_action:
       - lambda: |-
-          id(relay_bits) |= 0x01;
+          id(relay_bits) |= 0x08;
           id(relay_unit).write_byte(0x11, id(relay_bits));
     turn_off_action:
       - switch.turn_off: relay4_blink
       - lambda: |-
-          id(relay_bits) &= ~0x01;
+          id(relay_bits) &= ~0x08;
           id(relay_unit).write_byte(0x11, id(relay_bits));
     web_server:
       sorting_group_id: grp_relays
@@ -266,7 +266,7 @@ switch:
     restore_mode: ALWAYS_OFF
     turn_off_action:
       - lambda: |-
-          id(relay_bits) &= ~0x01;
+          id(relay_bits) &= ~0x08;
           id(relay_unit).write_byte(0x11, id(relay_bits));
     web_server:
       sorting_group_id: grp_relays
@@ -510,9 +510,9 @@ interval:
     then:
       - lambda: |-
           bool changed = false;
-          if (id(relay2_blink).state) { id(relay_bits) ^= 0x04; changed = true; }
-          if (id(relay3_blink).state) { id(relay_bits) ^= 0x02; changed = true; }
-          if (id(relay4_blink).state) { id(relay_bits) ^= 0x01; changed = true; }
+          if (id(relay2_blink).state) { id(relay_bits) ^= 0x02; changed = true; }
+          if (id(relay3_blink).state) { id(relay_bits) ^= 0x04; changed = true; }
+          if (id(relay4_blink).state) { id(relay_bits) ^= 0x08; changed = true; }
           if (changed) id(relay_unit).write_byte(0x11, id(relay_bits));
   # While testing, look for new firmware every 5 minutes (a tiny JSON fetch from GitHub Pages).
   - interval: 5min
