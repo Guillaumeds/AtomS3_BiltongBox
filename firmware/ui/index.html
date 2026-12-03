@@ -360,7 +360,7 @@ footer { color: var(--ink-3); font-size: 12px; text-align: center; margin-top: 2
     <!-- Sensors -->
     <section class="card" aria-labelledby="h-sens">
       <h2 id="h-sens">Sensors</h2>
-      <p class="sub">Choose where each sensor sits. Inside sensors control the heater and fan 2; outside shows the room air.</p>
+      <p class="sub">Sensors can go in any of the 8 mux ports. Choose where each one sits: inside sensors control the heater and fan 2; outside shows the room air.</p>
       <div id="sensors"></div>
     </section>
 
@@ -461,11 +461,11 @@ function render() {
     const valid = list.filter((x) => x.t !== null);
     z.classList.toggle("empty", !valid.length);
     if (!list.length) { z.querySelector(".t").textContent = "No sensor"; z.querySelector(".h").textContent = ""; return; }
-    if (!valid.length) { z.querySelector(".t").textContent = "No reading"; z.querySelector(".h").textContent = "Sensor " + list.map((x) => x.i + 1).join(", "); return; }
+    if (!valid.length) { z.querySelector(".t").textContent = "No reading"; z.querySelector(".h").textContent = "Port " + list.map((x) => x.i).join(", "); return; }
     const avg = (k) => { const v = list.filter((x) => x[k] !== null); return v.reduce((a, x) => a + x[k], 0) / v.length; };
     z.querySelector(".t").textContent = fmt(avg("t")) + " °C";
     z.querySelector(".h").textContent = fmt(avg("h"), 0) + " %";
-    z.title = "Sensor " + list.map((x) => x.i + 1).join(", ");
+    z.title = "Port " + list.map((x) => x.i).join(", ");
   });
   $("outside").innerHTML = s.t_out === null ? "<small>No outside sensor</small>" : `${fmt(s.t_out)} °C <small>${fmt(s.h_out, 0)} %</small>`;
   // heater + fans
@@ -514,18 +514,25 @@ function renderSensors() {
   const box = $("sensors");
   if (!sensorsBuilt) {
     box.innerHTML = S.sensors.map((_, i) => `
-      <div class="srow">
-        <div><div class="n">Sensor ${i + 1}${i === 3 ? " (long cable)" : ""}</div><div class="r" id="sr${i}">–</div></div>
-        <select id="role${i + 1}" aria-label="Position of sensor ${i + 1}">${ROLES.map((r, k) => `<option value="${k}">${r}</option>`).join("")}</select>
+      <div class="srow" id="srow${i}">
+        <div><div class="n">Port ${i}</div><div class="r" id="sr${i}">–</div></div>
+        <select id="role${i + 1}" aria-label="Position of the sensor on port ${i}">${ROLES.map((r, k) => `<option value="${k}">${r}</option>`).join("")}</select>
       </div>`).join("");
     for (let i = 1; i <= 4; i++) $("role" + i).addEventListener("change", (e) => { send("role" + i, e.target.value).catch(() => {}); });
+    box.insertAdjacentHTML("beforeend", '<p class="note" id="emptyPorts" style="margin-top:8px"></p>');
     sensorsBuilt = true;
   }
+  const empty = [];
   S.sensors.forEach((x, i) => {
-    $("sr" + i).textContent = x.t === null ? "No reading" : `${fmt(x.t)} °C · ${fmt(x.h, 0)} %`;
+    const present = x.t !== null || !(S.sht_failed && S.sht_failed[i]);
+    $("srow" + i).style.display = present ? "" : "none";
+    if (!present) empty.push(i);
+    $("sr" + i).textContent = x.t === null ? "Sensor found, no reading yet" : `${fmt(x.t)} °C · ${fmt(x.h, 0)} %`;
     const sel = $("role" + (i + 1));
     if (fresh("role" + (i + 1)) && document.activeElement !== sel) sel.value = x.role;
   });
+  $("emptyPorts").textContent = empty.length === 8 ? "No sensors found on any port. Check the mux cable and power on the basic page (/basic)."
+    : empty.length ? `No sensor on port ${empty.join(", ")}.` : "";
 }
 
 let relaysBuilt = false;

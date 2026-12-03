@@ -5,7 +5,7 @@
 #   Fan tach ch 1 / ch 2 ............ G8 (Port B white) / G39 (Port A white), 2 pulses per revolution
 #   Sensor-branch 3.3 V feed ........ G38 (Port A yellow), driven HIGH before I2C starts
 #   I2C (Atom's own Grove → HUB) ..... SDA G2, SCL G1, 50 kHz
-#     PCA9548 mux 0x70, ports 0-3 → SHT41 #1-#4 (0x44 each; #4 = far one via the Qwiic Adapter)
+#     PCA9548 mux 0x70, ports 0-7 → one SHT41 (0x44) per port, any port
 #     4Relay U097 0x26 on the main bus: reg 0x10 = 1 (LEDs follow relays), reg 0x11 bit 0 = relay 1 … bit 3 = relay 4 (checked on the hardware)
 #   Relay 1 switches the heater PSU's mains. Its inrush current can weld the contacts if it's switched
 #   often, so relay 1 never blinks and waits 2 min after OFF before it can go ON again.
@@ -17,7 +17,8 @@
 #                     OFF when it rises above "Temperature max" (holds its state in between).
 #   Fan 2 (channel 2): ON at its set speed when the average humidity rises above "Humidity max",
 #                     OFF when it drops below "Humidity min".
-#   Each SHT41 has a role (inside: middle / front door / back, outside, or not used), set on the page.
+#   An SHT41 can sit on any of the 8 mux ports. Each port has a role (inside: middle / front door /
+#   back, outside, or not used), set on the page.
 #   Control uses the average of the inside sensors that reported in the last 2 min. None → heater OFF.
 #
 # Updates are pulled over Wi-Fi from ${api_base}/firmware/manifest.json (GitHub Pages),
@@ -123,7 +124,6 @@ tca9548a:
         channel: 2
       - bus_id: mux_ch3
         channel: 3
-      # Ports 4-7 carry no sensors; defined only so the diagnostics scan can spot a sensor plugged in there.
       - bus_id: mux_ch4
         channel: 4
       - bus_id: mux_ch5
@@ -165,7 +165,8 @@ globals:
     type: uint8_t
     restore_value: false
     initial_value: "0"
-  - id: role1               # 0 not used, 1 inside middle, 2 inside front door, 3 inside back, 4 outside
+  - id: role1               # role of the sensor on mux port 0 (role<n> = port n-1)
+                            # 0 not used, 1 inside middle, 2 inside front door, 3 inside back, 4 outside
     type: uint8_t
     restore_value: true
     initial_value: "1"
@@ -181,6 +182,22 @@ globals:
     type: uint8_t
     restore_value: true
     initial_value: "4"
+  - id: role5               # ports 4-7 default to inside: middle
+    type: uint8_t
+    restore_value: true
+    initial_value: "1"
+  - id: role6               # ports 4-7 default to inside: middle
+    type: uint8_t
+    restore_value: true
+    initial_value: "1"
+  - id: role7               # ports 4-7 default to inside: middle
+    type: uint8_t
+    restore_value: true
+    initial_value: "1"
+  - id: role8               # ports 4-7 default to inside: middle
+    type: uint8_t
+    restore_value: true
+    initial_value: "1"
   - id: t_out_val
     type: float
     restore_value: false
@@ -202,6 +219,22 @@ globals:
     restore_value: false
     initial_value: "0"
   - id: sht_last4
+    type: uint32_t
+    restore_value: false
+    initial_value: "0"
+  - id: sht_last5
+    type: uint32_t
+    restore_value: false
+    initial_value: "0"
+  - id: sht_last6
+    type: uint32_t
+    restore_value: false
+    initial_value: "0"
+  - id: sht_last7
+    type: uint32_t
+    restore_value: false
+    initial_value: "0"
+  - id: sht_last8
     type: uint32_t
     restore_value: false
     initial_value: "0"
@@ -395,6 +428,8 @@ sensor:
       - multiply: 0.5
 
   # SHT41 temperature / humidity, one per mux port (0x44 can't share a bus segment).
+  # One SHT41 slot per mux port: a sensor works on any port. Ports without a sensor stay idle
+  # (marked failed); the 30 s retry below brings a sensor back as soon as one answers there.
   - platform: sht4x
     id: sht_1
     i2c_id: mux_ch0
@@ -404,16 +439,16 @@ sensor:
       id: t1
       on_raw_value:
         - lambda: id(sht_last1) = millis();
-      name: "SHT41 #1 temperature"
+      name: "Port 0 temperature"
       accuracy_decimals: 1
       filters:
         - timeout: 2min   # no reading for 2 min → NaN, so it drops out of the average
     humidity:
       id: h1
-      name: "SHT41 #1 humidity"
+      name: "Port 0 humidity"
       accuracy_decimals: 1
       filters:
-        - timeout: 2min   # no reading for 2 min → NaN, so it drops out of the average
+        - timeout: 2min
   - platform: sht4x
     id: sht_2
     i2c_id: mux_ch1
@@ -423,16 +458,16 @@ sensor:
       id: t2
       on_raw_value:
         - lambda: id(sht_last2) = millis();
-      name: "SHT41 #2 temperature"
+      name: "Port 1 temperature"
       accuracy_decimals: 1
       filters:
         - timeout: 2min   # no reading for 2 min → NaN, so it drops out of the average
     humidity:
       id: h2
-      name: "SHT41 #2 humidity"
+      name: "Port 1 humidity"
       accuracy_decimals: 1
       filters:
-        - timeout: 2min   # no reading for 2 min → NaN, so it drops out of the average
+        - timeout: 2min
   - platform: sht4x
     id: sht_3
     i2c_id: mux_ch2
@@ -442,16 +477,16 @@ sensor:
       id: t3
       on_raw_value:
         - lambda: id(sht_last3) = millis();
-      name: "SHT41 #3 temperature"
+      name: "Port 2 temperature"
       accuracy_decimals: 1
       filters:
         - timeout: 2min   # no reading for 2 min → NaN, so it drops out of the average
     humidity:
       id: h3
-      name: "SHT41 #3 humidity"
+      name: "Port 2 humidity"
       accuracy_decimals: 1
       filters:
-        - timeout: 2min   # no reading for 2 min → NaN, so it drops out of the average
+        - timeout: 2min
   - platform: sht4x
     id: sht_4
     i2c_id: mux_ch3
@@ -461,16 +496,92 @@ sensor:
       id: t4
       on_raw_value:
         - lambda: id(sht_last4) = millis();
-      name: "SHT41 #4 (far) temperature"
+      name: "Port 3 temperature"
       accuracy_decimals: 1
       filters:
         - timeout: 2min   # no reading for 2 min → NaN, so it drops out of the average
     humidity:
       id: h4
-      name: "SHT41 #4 (far) humidity"
+      name: "Port 3 humidity"
+      accuracy_decimals: 1
+      filters:
+        - timeout: 2min
+  - platform: sht4x
+    id: sht_5
+    i2c_id: mux_ch4
+    address: 0x44
+    update_interval: 30s
+    temperature:
+      id: t5
+      on_raw_value:
+        - lambda: id(sht_last5) = millis();
+      name: "Port 4 temperature"
       accuracy_decimals: 1
       filters:
         - timeout: 2min   # no reading for 2 min → NaN, so it drops out of the average
+    humidity:
+      id: h5
+      name: "Port 4 humidity"
+      accuracy_decimals: 1
+      filters:
+        - timeout: 2min
+  - platform: sht4x
+    id: sht_6
+    i2c_id: mux_ch5
+    address: 0x44
+    update_interval: 30s
+    temperature:
+      id: t6
+      on_raw_value:
+        - lambda: id(sht_last6) = millis();
+      name: "Port 5 temperature"
+      accuracy_decimals: 1
+      filters:
+        - timeout: 2min   # no reading for 2 min → NaN, so it drops out of the average
+    humidity:
+      id: h6
+      name: "Port 5 humidity"
+      accuracy_decimals: 1
+      filters:
+        - timeout: 2min
+  - platform: sht4x
+    id: sht_7
+    i2c_id: mux_ch6
+    address: 0x44
+    update_interval: 30s
+    temperature:
+      id: t7
+      on_raw_value:
+        - lambda: id(sht_last7) = millis();
+      name: "Port 6 temperature"
+      accuracy_decimals: 1
+      filters:
+        - timeout: 2min   # no reading for 2 min → NaN, so it drops out of the average
+    humidity:
+      id: h7
+      name: "Port 6 humidity"
+      accuracy_decimals: 1
+      filters:
+        - timeout: 2min
+  - platform: sht4x
+    id: sht_8
+    i2c_id: mux_ch7
+    address: 0x44
+    update_interval: 30s
+    temperature:
+      id: t8
+      on_raw_value:
+        - lambda: id(sht_last8) = millis();
+      name: "Port 7 temperature"
+      accuracy_decimals: 1
+      filters:
+        - timeout: 2min   # no reading for 2 min → NaN, so it drops out of the average
+    humidity:
+      id: h8
+      name: "Port 7 humidity"
+      accuracy_decimals: 1
+      filters:
+        - timeout: 2min
 
   # Averages used by the drying control.
   - platform: template
@@ -708,7 +819,9 @@ interval:
             else if (k.size() == 5 && k.compare(0, 4, "role") == 0 && f >= 0 && f <= 4) {
               uint8_t r = (uint8_t) f;
               switch (k[4]) { case '1': id(role1) = r; break; case '2': id(role2) = r; break;
-                              case '3': id(role3) = r; break; case '4': id(role4) = r; break; }
+                              case '3': id(role3) = r; break; case '4': id(role4) = r; break;
+                              case '5': id(role5) = r; break; case '6': id(role6) = r; break;
+                              case '7': id(role7) = r; break; case '8': id(role8) = r; break; }
             }
             else if (k == "relay2") setrelay(1, id(relay2), id(relay2_blink));
             else if (k == "relay3") setrelay(2, id(relay3), id(relay3_blink));
@@ -754,16 +867,17 @@ interval:
   - interval: 30s
     then:
       - lambda: |-
-          sht4x::SHT4XComponent *shts[4] = {id(sht_1), id(sht_2), id(sht_3), id(sht_4)};
-          for (int i = 0; i < 4; i++) {
+          sht4x::SHT4XComponent *shts[8] = {id(sht_1), id(sht_2), id(sht_3), id(sht_4), id(sht_5), id(sht_6), id(sht_7), id(sht_8)};
+          i2c::I2CBus *ports[8] = {id(mux_ch0), id(mux_ch1), id(mux_ch2), id(mux_ch3),
+                                   id(mux_ch4), id(mux_ch5), id(mux_ch6), id(mux_ch7)};
+          for (int i = 0; i < 8; i++) {
             if (!shts[i]->is_failed()) continue;
+            if (ports[i]->write(0x44, nullptr, 0) != i2c::ERROR_OK) continue;   // nothing on this port: stay quiet
             shts[i]->reset_to_construction_state();
-            shts[i]->call();   // runs setup again (fails again if still not answering)
+            shts[i]->call();   // runs setup again
             if (!shts[i]->is_failed()) {
               shts[i]->call(); // setup done → normal running state
-              ESP_LOGW("sht", "Sensor %d answered again and is back in use", i + 1);
-            } else {
-              ESP_LOGW("sht", "Sensor %d still not answering (mux port %d)", i + 1, i);
+              ESP_LOGW("sht", "Sensor on port %d answered and is now in use", i);
             }
           }
   # Drying control loop.
@@ -843,17 +957,17 @@ script:
           biltong::jnum(j, "fan2_out", id(fan_ch2).state ? id(fan_ch2).speed : 0, 0);
           biltong::jnum(j, "rpm1", id(rpm_ch1).state, 0);
           biltong::jnum(j, "rpm2", id(rpm_ch2).state, 0);
-          sensor::Sensor *ts_[4] = {id(t1), id(t2), id(t3), id(t4)};
-          sensor::Sensor *hs_[4] = {id(h1), id(h2), id(h3), id(h4)};
-          uint8_t roles[4] = {id(role1), id(role2), id(role3), id(role4)};
+          sensor::Sensor *ts_[8] = {id(t1), id(t2), id(t3), id(t4), id(t5), id(t6), id(t7), id(t8)};
+          sensor::Sensor *hs_[8] = {id(h1), id(h2), id(h3), id(h4), id(h5), id(h6), id(h7), id(h8)};
+          uint8_t roles[8] = {id(role1), id(role2), id(role3), id(role4), id(role5), id(role6), id(role7), id(role8)};
           j += "\"sensors\":[";
-          for (int i = 0; i < 4; i++) {
+          for (int i = 0; i < 8; i++) {
             j += '{';
             biltong::jnum(j, "t", ts_[i]->has_state() ? ts_[i]->state : NAN);
             biltong::jnum(j, "h", hs_[i]->has_state() ? hs_[i]->state : NAN);
             char b[16]; snprintf(b, sizeof b, "\"role\":%u}", roles[i]);
             j += b;
-            if (i < 3) j += ',';
+            if (i < 7) j += ',';
           }
           j += "],";
           j += "\"relays\":[";
@@ -881,12 +995,13 @@ script:
           biltong::jstr(j, "i2c_scan", id(i2c_scan_text));
           biltong::jbool(j, "g38", gpio_get_level(GPIO_NUM_38));
           {
-            uint32_t last[4] = {id(sht_last1), id(sht_last2), id(sht_last3), id(sht_last4)};
+            uint32_t last[8] = {id(sht_last1), id(sht_last2), id(sht_last3), id(sht_last4),
+                                id(sht_last5), id(sht_last6), id(sht_last7), id(sht_last8)};
             j += "\"sht_age\":[";
-            for (int i = 0; i < 4; i++) {
+            for (int i = 0; i < 8; i++) {
               char b[16];
-              if (last[i] == 0) snprintf(b, sizeof b, "null%s", i < 3 ? "," : "],");
-              else snprintf(b, sizeof b, "%lu%s", (unsigned long) ((millis() - last[i]) / 1000), i < 3 ? "," : "],");
+              if (last[i] == 0) snprintf(b, sizeof b, "null%s", i < 7 ? "," : "],");
+              else snprintf(b, sizeof b, "%lu%s", (unsigned long) ((millis() - last[i]) / 1000), i < 7 ? "," : "],");
               j += b;
             }
           }
@@ -902,10 +1017,10 @@ script:
           }
           j += "],";
           j += "\"sht_failed\":[";
-          j += id(sht_1).is_failed() ? "true," : "false,";
-          j += id(sht_2).is_failed() ? "true," : "false,";
-          j += id(sht_3).is_failed() ? "true," : "false,";
-          j += id(sht_4).is_failed() ? "true]," : "false],";
+          {
+            sht4x::SHT4XComponent *shts[8] = {id(sht_1), id(sht_2), id(sht_3), id(sht_4), id(sht_5), id(sht_6), id(sht_7), id(sht_8)};
+            for (int i = 0; i < 8; i++) j += shts[i]->is_failed() ? (i < 7 ? "true," : "true],") : (i < 7 ? "false," : "false],");
+          }
           j.back() = '}';
           biltong::set_state(std::move(j));
   - id: control_step
@@ -914,11 +1029,11 @@ script:
     then:
       - lambda: |-
           // --- averages of the SHT41s that have a recent reading ---
-          sensor::Sensor *ts_[4] = {id(t1), id(t2), id(t3), id(t4)};
-          sensor::Sensor *hs_[4] = {id(h1), id(h2), id(h3), id(h4)};
-          uint8_t roles[4] = {id(role1), id(role2), id(role3), id(role4)};
+          sensor::Sensor *ts_[8] = {id(t1), id(t2), id(t3), id(t4), id(t5), id(t6), id(t7), id(t8)};
+          sensor::Sensor *hs_[8] = {id(h1), id(h2), id(h3), id(h4), id(h5), id(h6), id(h7), id(h8)};
+          uint8_t roles[8] = {id(role1), id(role2), id(role3), id(role4), id(role5), id(role6), id(role7), id(role8)};
           float ts = 0, hs = 0, tos = 0, hos = 0; int tn = 0, hn = 0, ton = 0, hon = 0;
-          for (int i = 0; i < 4; i++) {
+          for (int i = 0; i < 8; i++) {
             bool inside = roles[i] >= 1 && roles[i] <= 3, outside = roles[i] == 4;
             float tv = ts_[i]->has_state() ? ts_[i]->state : NAN, hv = hs_[i]->has_state() ? hs_[i]->state : NAN;
             if (!std::isnan(tv)) { if (inside) { ts += tv; tn++; } else if (outside) { tos += tv; ton++; } }

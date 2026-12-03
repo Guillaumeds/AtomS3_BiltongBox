@@ -77,7 +77,7 @@ packed into the firmware by `tools/embed_ui.py`; API in `firmware/biltong_web.h`
 - **Targets**: temperature and humidity ranges and both fan speeds; saved as you change them.
 - **History**: temperature, humidity and fan charts with the target ranges and heater / fan 2 periods.
   One sample a minute, 24 h, held in the Atom's memory (cleared by a restart or update).
-- **Sensors**: set each sensor's position. Only inside sensors are used for control.
+- **Sensors**: a sensor works on any of the 8 mux ports; set each one's position. Only inside sensors are used for control.
 - **Device and tests**: firmware, Wi-Fi, update check, restart, relays 2–4 test switches.
 
 API: `GET /api/state` (JSON), `GET /api/history` (binary, format in `biltong_web.h`),

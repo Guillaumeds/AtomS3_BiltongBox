@@ -31,7 +31,7 @@
 
 <h2>Sensors</h2>
 <table>
-  <thead><tr><th>Sensor</th><th>Mux port</th><th>Position</th><th>Temp</th><th>Humidity</th><th>Last reading</th><th>State</th></tr></thead>
+  <thead><tr><th>Mux port</th><th>Position</th><th>Temp</th><th>Humidity</th><th>Last reading</th><th>State</th></tr></thead>
   <tbody id="sens"></tbody>
 </table>
 <p class="muted" id="avg"></p>
@@ -39,7 +39,7 @@
 <h2>I2C bus</h2>
 <p class="muted">What answers on the bus, against what should be there. The bus runs at 50 kHz on G2 (SDA) / G1 (SCL).</p>
 <svg id="board" viewBox="-30 0 540 480" role="img" aria-label="PCA9548 mux board with what answers on each port" style="width:100%;max-width:600px;display:block;margin:8px 0"></svg>
-<p class="muted">Sensors 1–4 must be on ports 0–3 (left side). Ports 4–7 (right side) aren't read.</p>
+<p class="muted">Sensors can go in any port. Green: reading. Orange: sensor answers but no reading yet. Grey: nothing plugged in.</p>
 <table>
   <thead><tr><th>Where</th><th>Should answer</th><th>Answering</th><th></th></tr></thead>
   <tbody id="scan"></tbody>
@@ -103,10 +103,10 @@ function show() {
   const s = S;
   $("sens").innerHTML = s.sensors.map((x, i) => {
     const failed = s.sht_failed && s.sht_failed[i];
-    const state = failed ? '<span class="bad">not found at start-up</span>' : x.t === null ? '<span class="bad">no reading</span>' : '<span class="ok">ok</span>';
+    const state = failed ? '<span class="muted">no sensor</span>' : x.t === null ? '<span class="bad">found, no reading</span>' : '<span class="ok">ok</span>';
     const age = s.sht_age ? s.sht_age[i] : null;
     const ago = age === null ? "never" : age < 90 ? `${age} s ago` : `${Math.round(age / 60)} min ago`;
-    return `<tr><td>${i + 1}</td><td>${i}</td><td>${ROLES[x.role] || x.role}</td><td>${f(x.t)} °C</td><td>${f(x.h, 0)} %</td><td>${ago}</td><td>${state}</td></tr>`;
+    return `<tr><td>${i}</td><td>${failed ? "–" : (ROLES[x.role] || x.role)}</td><td>${f(x.t)} °C</td><td>${f(x.h, 0)} %</td><td>${ago}</td><td>${state}</td></tr>`;
   }).join("");
   $("avg").textContent = `Inside average ${f(s.t_in)} °C, ${f(s.h_in, 0)} %. Outside ${f(s.t_out)} °C, ${f(s.h_out, 0)} %.`;
   $("mux").innerHTML = s.i2c_mux ? '<span class="ok">found</span>' : '<span class="bad">not found</span>';
@@ -119,16 +119,15 @@ function show() {
   const parts = {};
   (s.i2c_scan || "").split("|").forEach((p) => { const m = p.split(":"); if (m.length > 1) parts[m[0].trim()] = m.slice(1).join(":").trim(); });
   const expect = [["Main bus", "Main bus", "0x26 0x70", "relay unit 0x26, mux 0x70"]];
-  for (let i = 0; i < 4; i++) expect.push([`Mux port ${i} (sensor ${i + 1})`, `Port ${i}`, "0x44", "SHT41 0x44"]);
-  for (let i = 4; i < 8; i++) expect.push([`Mux port ${i}`, `Port ${i}`, "", "nothing"]);
+  for (let i = 0; i < 8; i++) expect.push([`Mux port ${i}`, `Port ${i}`, null, "SHT41 0x44, or nothing"]);
   drawBoard(parts);
   $("scan").innerHTML = (s.i2c_scan || "").startsWith("not run") ? '<tr><td colspan="4">Scan not run yet</td></tr>' :
     expect.map(([label, key, want, wantText]) => {
       const got = parts[key] || "–";
       const set = new Set(got.split(" "));
-      const ok = want ? want.split(" ").every((a) => set.has(a)) : (got === "nothing" || got === "–");
-      const extra = key === "Main bus" && set.has("0x44") ? ' <span class="bad">· an SHT41 is on the main bus: move it to a mux port</span>' : "";
-      const badWord = want ? "missing" : "move to 0–3";
+      const ok = want === null ? (got === "nothing" || got === "0x44") : want.split(" ").every((a) => set.has(a));
+      const extra = key === "Main bus" && set.has("0x44") ? ' <span class="bad">· an SHT41 is on the main bus: plug it into a mux port instead</span>' : "";
+      const badWord = want === null ? "unexpected" : "missing";
       return `<tr><td>${label}</td><td>${wantText}</td><td>${got}${extra}</td><td>${ok ? '<span class="ok">ok</span>' : `<span class="bad">${badWord}</span>`}</td></tr>`;
     }).join("");
   $("logs").textContent = (s.logs && s.logs.length) ? s.logs.slice().reverse().join("\n") : "None since the last restart.";
@@ -152,16 +151,11 @@ function drawBoard(parts) {
   const C = { board: dark ? "#0d1110" : "#1b211f", ink: "#e8ece9", muted: "#9aa39e",
     ok: "#0a8a1f", bad: "#c62828", warn: "#b7791f", none: dark ? "#2c3431" : "#59635e" };
   const port = (p) => {
+    const x = s.sensors[p] || {}, failed = s.sht_failed && s.sht_failed[p];
+    if (x.t !== null && x.t !== undefined) return { c: C.ok, t: `${f(x.t)}° ${f(x.h, 0)}%` };
     const got = parts["Port " + p];
     const has = got && got.split(" ").includes("0x44");
-    if (p < 4) {
-      const x = s.sensors[p], failed = s.sht_failed && s.sht_failed[p];
-      if (!got) return { c: C.none, t: "not scanned" };
-      if (!has) return { c: C.bad, t: "0x44 missing" };
-      if (failed || x.t === null) return { c: C.warn, t: "0x44, no reading" };
-      return { c: C.ok, t: `${f(x.t)}° ${f(x.h, 0)}%` };
-    }
-    if (has) return { c: C.warn, t: "move to 0–3" };
+    if (has || !failed) return { c: C.warn, t: "0x44, no reading" };
     return { c: C.none, t: "empty" };
   };
   let h = `<rect x="170" y="50" width="140" height="410" rx="14" fill="${C.board}"/>`;
@@ -179,7 +173,7 @@ function drawBoard(parts) {
       h += `<rect x="${bx}" y="${y}" width="36" height="62" rx="4" fill="#e9e6df" stroke="${st.c}" stroke-width="5"/>`;
       h += `<text x="${left ? 222 : 258}" y="${y + 38}" text-anchor="middle" font-size="22" font-weight="700" fill="${C.ink}">${p}</text>`;
       const tx = left ? 158 : 322;
-      h += `<text x="${tx}" y="${y + 26}" text-anchor="${left ? "end" : "start"}" font-size="20" font-weight="700" fill="${st.c}">${p < 4 ? "Sensor " + (p + 1) : "Port " + p}</text>`;
+      h += `<text x="${tx}" y="${y + 26}" text-anchor="${left ? "end" : "start"}" font-size="20" font-weight="700" fill="${st.c}">Port ${p}</text>`;
       h += `<text x="${tx}" y="${y + 52}" text-anchor="${left ? "end" : "start"}" font-size="19" fill="${C.muted}">${st.t}</text>`;
     });
   });
