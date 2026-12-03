@@ -177,6 +177,10 @@ header.top { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; mar
 .slider input[type=range] { flex: 1; accent-color: var(--accent); height: 28px; }
 .slider output { min-width: 46px; text-align: right; font-weight: 600; }
 .rpm { font-size: 13px; color: var(--ink-2); }
+.fanrow { display: grid; grid-template-columns: 92px 1fr; align-items: center; gap: 8px; margin: 4px 0; }
+.fl { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; color: var(--ink-2); }
+.slider input:disabled { opacity: .4; }
+.humid-pill { display: inline-block; font-size: 12px; font-weight: 600; padding: 1px 8px; border-radius: 999px; background: var(--air-soft); color: var(--air); margin-left: 6px; vertical-align: middle; }
 
 /* History */
 .hist-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
@@ -318,15 +322,19 @@ footer { color: var(--ink-3); font-size: 12px; text-align: center; margin-top: 2
       </div>
 
       <div class="field">
-        <div class="head"><b>Fan 1 speed</b><span class="saved" id="sv-fan1"></span></div>
-        <div class="slider"><input id="fan1" type="range" min="12" max="100" step="1" aria-label="Fan 1 speed"><output id="fan1o">–</output></div>
-        <div class="hint">Always running, so air keeps moving. <span class="rpm" id="rpm1"></span></div>
+        <div class="head"><b>Fans when not humid</b><span class="saved" id="sv-dry"></span></div>
+        <div class="fanrow"><span class="fl">Fan 1</span><div class="slider"><input id="fan1" type="range" min="12" max="100" step="1" aria-label="Fan 1 speed when not humid"><output id="fan1o">–</output></div></div>
+        <div class="fanrow"><span class="fl">Fan 2 <button class="switch small" role="switch" aria-checked="false" id="fan2nOn" aria-label="Fan 2 runs when not humid"></button></span>
+          <div class="slider"><input id="fan2_n" type="range" min="17" max="100" step="1" aria-label="Fan 2 speed when not humid"><output id="fan2_no">–</output></div></div>
+        <div class="hint">Fan 1 always runs. Fan 2 runs too if switched on here.</div>
       </div>
 
       <div class="field">
-        <div class="head"><b>Fan 2 speed</b><span class="saved" id="sv-fan2"></span></div>
-        <div class="slider"><input id="fan2" type="range" min="17" max="100" step="1" aria-label="Fan 2 speed"><output id="fan2o">–</output></div>
-        <div class="hint">Runs at this speed while the box is too humid. <span class="rpm" id="rpm2"></span></div>
+        <div class="head"><b>Fans when humid</b><span class="saved" id="sv-hum"></span></div>
+        <div class="fanrow"><span class="fl">Fan 1</span><div class="slider"><input id="fan1_h" type="range" min="12" max="100" step="1" aria-label="Fan 1 speed when humid"><output id="fan1_ho">–</output></div></div>
+        <div class="fanrow"><span class="fl">Fan 2</span><div class="slider"><input id="fan2" type="range" min="17" max="100" step="1" aria-label="Fan 2 speed when humid"><output id="fan2o">–</output></div></div>
+        <div class="hint" id="humHint">Both fans run while the box is humid.</div>
+        <div class="hint"><span class="rpm" id="rpm1"></span> <span class="rpm" id="rpm2"></span></div>
       </div>
     </section>
 
@@ -361,7 +369,7 @@ footer { color: var(--ink-3); font-size: 12px; text-align: center; margin-top: 2
           <span><i style="background:var(--s1)"></i>Inside</span>
           <span><i style="background:var(--s2)"></i>Outside</span>
           <span><i class="dash"></i>Target range</span>
-          <span><i class="band" style="background:var(--air)"></i>Fan 2 on</span>
+          <span><i class="band" style="background:var(--air)"></i>Humid mode</span>
         </div>
         <canvas height="220" aria-label="Humidity history chart"></canvas>
       </div>
@@ -379,7 +387,8 @@ footer { color: var(--ink-3); font-size: 12px; text-align: center; margin-top: 2
     <!-- Sensors -->
     <section class="card" aria-labelledby="h-sens">
       <h2 id="h-sens">Sensors</h2>
-      <p class="sub">Sensors can go in any of the 8 mux ports. Choose where each one sits: inside sensors control the heater and fan 2; outside shows the room air.</p>
+      <p class="sub">Sensors can go in any of the 8 mux ports. Choose where each one sits: inside sensors control the heater and the fans; outside shows the room air.</p>
+      <svg id="board" viewBox="-40 0 560 470" role="img" aria-label="Mux board: which sensor is on which port" style="width:100%;max-width:460px;display:block;margin:0 auto 12px"></svg>
       <div id="sensors"></div>
     </section>
 
@@ -504,12 +513,16 @@ function render() {
   $("fan2Chip").innerHTML = s.fan2_on ? `${fmt(s.fan2_out, 0)} % <small>${fmt(s.rpm2, 0)} rpm</small>` : "Off";
   // targets
   for (const k of ["t_min", "t_max", "h_min", "h_max"]) if (fresh(k) && document.activeElement !== $(k)) $(k).value = k[0] === "t" ? fmt(s[k]) : fmt(s[k], 0);
-  for (const k of ["fan1", "fan2"]) if (fresh(k) && document.activeElement !== $(k)) { $(k).value = s[k]; $(k + "o").textContent = s[k] + " %"; }
-  $("rpm1").textContent = s.rpm1 !== null ? `Now ${fmt(s.rpm1, 0)} rpm.` : "";
-  $("rpm2").textContent = s.fan2_on ? `Now ${fmt(s.rpm2, 0)} rpm.` : "";
+  for (const k of ["fan1", "fan2", "fan1_h", "fan2_n"]) if (fresh(k) && document.activeElement !== $(k)) { $(k).value = s[k]; $(k + "o").textContent = s[k] + " %"; }
+  if (fresh("fan2_n_on")) $("fan2nOn").setAttribute("aria-checked", s.fan2_n_on);
+  $("fan2_n").disabled = $("fan2nOn").getAttribute("aria-checked") !== "true";
+  $("rpm1").textContent = s.rpm1 !== null ? `Now: fan 1 ${fmt(s.fan1_out, 0)} % (${fmt(s.rpm1, 0)} rpm),` : "";
+  $("rpm2").textContent = s.fan2_on ? `fan 2 ${fmt(s.fan2_out, 0)} % (${fmt(s.rpm2, 0)} rpm).` : "fan 2 off.";
+  $("humHint").innerHTML = `Both fans run while the box is humid.${s.humid ? '<span class="humid-pill">Humid now</span>' : ""}`;
   checkRanges();
   // sensors
   renderSensors();
+  drawBoard();
   // device
   $("fw").textContent = s.fw + (s.update_available ? " (update available)" : "");
   $("rssi").textContent = s.rssi === null ? "–" : `${s.rssi} dBm · ${s.rssi >= -60 ? "excellent" : s.rssi >= -67 ? "good" : s.rssi >= -75 ? "fair" : s.rssi >= -82 ? "weak" : "very weak"}`;
@@ -556,8 +569,8 @@ function checkRanges() {
   const ht = $("hint-t"), hh = $("hint-h");
   if (tmin >= tmax) { ht.textContent = "The lower temperature must be below the upper one. The heater stays off until this is fixed."; ht.classList.add("err"); }
   else { ht.textContent = `Heater switches on below ${fmt(tmin)} °C and off above ${fmt(tmax)} °C.`; ht.classList.remove("err"); }
-  if (hmin >= hmax) { hh.textContent = "The lower humidity must be below the upper one. Fan 2 stays off until this is fixed."; hh.classList.add("err"); }
-  else { hh.textContent = `Fan 2 starts above ${fmt(hmax, 0)} % and stops below ${fmt(hmin, 0)} %.`; hh.classList.remove("err"); }
+  if (hmin >= hmax) { hh.textContent = "The lower humidity must be below the upper one. The fans stay on their not-humid settings until this is fixed."; hh.classList.add("err"); }
+  else { hh.textContent = `Humid mode starts above ${fmt(hmax, 0)} % and ends below ${fmt(hmin, 0)} %.`; hh.classList.remove("err"); }
 }
 
 let sensorsBuilt = false;
@@ -587,6 +600,34 @@ function renderSensors() {
   });
   $("emptyPorts").textContent = empty.length === 8 ? "No sensors found on any port. Check the mux cable and power on the basic page (/basic)."
     : empty.length ? `No sensor on port ${empty.join(", ")}.` : "";
+}
+
+// The mux as it sits on the bench: input on top, ports 0-3 down the left, 7-4 down the right.
+const SHORT = ["Not used", "Middle", "Front door", "Back", "Outside"];
+function drawBoard() {
+  const s = S, st = getComputedStyle(document.documentElement), v = (n) => st.getPropertyValue(n).trim();
+  const dark = matchMedia("(prefers-color-scheme: dark)").matches;
+  const C = { board: dark ? "#2e3835" : "#1b211f", ok: "#0aac23", warn: v("--warn"), bad: v("--heat"), none: v("--ink-3"), ink: v("--ink"), muted: v("--ink-2") };
+  const port = (p) => {
+    const x = s.sensors[p] || {}, failed = s.sht_failed && s.sht_failed[p];
+    if (x.t !== null && x.t !== undefined) return { c: x.role ? C.ok : C.none, a: SHORT[x.role] || "", b: `${fmt(x.t)}° ${fmt(x.h, 0)}%` };
+    if (!failed) return { c: C.warn, a: SHORT[x.role] || "", b: "no reading yet" };
+    return { c: C.none, a: "", b: "empty" };
+  };
+  const muxOk = s.i2c_mux;
+  let h = `<rect x="170" y="50" width="140" height="410" rx="14" fill="${C.board}"/>`;
+  h += `<rect x="210" y="38" width="60" height="24" rx="4" fill="#e9e6df" stroke="${muxOk ? C.ok : C.bad}" stroke-width="4"/>`;
+  h += `<text x="240" y="24" text-anchor="middle" font-size="18" font-weight="600" fill="${muxOk ? C.muted : C.bad}">${muxOk ? "From the hub" : "Mux not answering"}</text>`;
+  [90, 182, 274, 366].forEach((y, i) => {
+    [[i, true], [7 - i, false]].forEach(([p, left]) => {
+      const q = port(p), bx = left ? 170 : 274, tx = left ? 158 : 322, anc = left ? "end" : "start";
+      h += `<rect x="${bx}" y="${y}" width="36" height="62" rx="4" fill="#e9e6df" stroke="${q.c}" stroke-width="5"/>`;
+      h += `<text x="${left ? 222 : 258}" y="${y + 38}" text-anchor="middle" font-size="22" font-weight="700" fill="#e8ece9">${p}</text>`;
+      h += `<text x="${tx}" y="${y + 24}" text-anchor="${anc}" font-size="19" font-weight="700" fill="${q.a ? C.ink : C.none}">${q.a || "Port " + p}</text>`;
+      h += `<text x="${tx}" y="${y + 50}" text-anchor="${anc}" font-size="18" fill="${C.muted}">${q.b}</text>`;
+    });
+  });
+  $("board").innerHTML = h;
 }
 
 let relaysBuilt = false;
@@ -634,9 +675,10 @@ for (const k of ["t_min", "t_max", "h_min", "h_max"]) {
     if (!Number.isNaN(v)) saveLater(k, v, k[0] === "t" ? "sv-t" : "sv-h");
   });
 }
-for (const k of ["fan1", "fan2"]) {
-  $(k).addEventListener("input", () => { $(k + "o").textContent = $(k).value + " %"; saveLater(k, $(k).value, "sv-" + k, 400); });
+for (const [k, sv] of [["fan1", "sv-dry"], ["fan2_n", "sv-dry"], ["fan1_h", "sv-hum"], ["fan2", "sv-hum"]]) {
+  $(k).addEventListener("input", () => { $(k + "o").textContent = $(k).value + " %"; saveLater(k, $(k).value, sv, 400); });
 }
+$("fan2nOn").addEventListener("click", (e) => { const on = toggle(e.currentTarget, "fan2_n_on"); $("fan2_n").disabled = !on; });
 $("btnUpdate").addEventListener("click", async (e) => { e.currentTarget.textContent = "Checking…"; await send("update", 1).catch(() => {}); setTimeout(() => { $("btnUpdate").textContent = "Check for update"; }, 20000); });
 $("btnRestart").addEventListener("click", async () => {
   if (!confirm("Restart the box? It's back in about 20 seconds. The heater turns off while it restarts, and the 24 h history is cleared.")) return;
@@ -665,7 +707,7 @@ async function loadHistory() {
         tin: g(o, 0), hin: g(o, 2), tout: g(o, 4), hout: g(o, 6),
         tmin: g(o, 8), tmax: g(o, 10), hmin: g(o, 12), hmax: g(o, 14),
         rpm1: dv.getUint16(o + 16, true), rpm2: dv.getUint16(o + 18, true),
-        f1: dv.getUint8(o + 20), f2: dv.getUint8(o + 21), heat: !!(dv.getUint8(o + 22) & 1),
+        f1: dv.getUint8(o + 20), f2: dv.getUint8(o + 21), heat: !!(dv.getUint8(o + 22) & 1), humid: !!(dv.getUint8(o + 22) & 4),
       });
     }
     H = { rows, iv };
@@ -682,7 +724,7 @@ const charts = [
     targets: ["tmin", "tmax"], band: { k: "heat", c: "--heat", label: "Heater" } },
   { el: "c-hum", unit: "%", d: 0,
     series: [{ k: "hin", c: "--s1", label: "Inside" }, { k: "hout", c: "--s2", label: "Outside" }],
-    targets: ["hmin", "hmax"], band: { k: (r) => r.f2 > 0, c: "--air", label: "Fan 2" } },
+    targets: ["hmin", "hmax"], band: { k: "humid", c: "--air", label: "Humid mode" } },
   { el: "c-fan", unit: "%", d: 0, fixed: [0, 100], step: true,
     series: [{ k: "f1", c: "--f1", label: "Fan 1" }, { k: "f2", c: "--f2", label: "Fan 2" }], extra: (r) => [["Fan 1 rpm", r.rpm1], ["Fan 2 rpm", r.rpm2]] },
 ];
@@ -837,7 +879,7 @@ function showTip(ch, r, clientX, top) {
     ch.series.forEach((s) => rows.push([s.label, isFinite(r[s.k]) ? fmt(r[s.k], ch.d) + " " + ch.unit : "–", s.c]));
     const [a, b] = ch.targets;
     rows.push(["Target", `${fmt(r[a], ch.d)}–${fmt(r[b], ch.d)} ${ch.unit}`]);
-    rows.push(ch.el === "c-temp" ? ["Heater", r.heat ? "on" : "off"] : ["Fan 2", r.f2 > 0 ? "on" : "off"]);
+    rows.push(ch.el === "c-temp" ? ["Heater", r.heat ? "on" : "off"] : ["Humid mode", r.humid ? "on" : "off"]);
   } else {
     rows.push(["Fan 1", `${r.f1} % · ${r.rpm1} rpm`, "--f1"], ["Fan 2", r.f2 ? `${r.f2} % · ${r.rpm2} rpm` : "off", "--f2"]);
   }

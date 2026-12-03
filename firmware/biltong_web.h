@@ -28,7 +28,7 @@ namespace biltong {
 //                                   u32 seconds since the newest record.
 // Record (24 bytes): i16 t_in, h_in, t_out, h_out, t_min, t_max, h_min, h_max   (x10, -32768 = none)
 //                    u16 rpm1, rpm2; u8 fan1 %, fan2 % (actual output, 0 = off); u8 flags; u8 pad
-//                    flags: bit0 heater on, bit1 drying on.
+//                    flags: bit0 heater on, bit1 drying on, bit2 humid mode.
 struct __attribute__((packed)) Sample {
   int16_t t_in, h_in, t_out, h_out, t_min, t_max, h_min, h_max;
   uint16_t rpm1, rpm2;

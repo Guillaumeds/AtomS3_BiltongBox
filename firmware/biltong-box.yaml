@@ -15,8 +15,9 @@
 #   Minimum speeds are where the fans start turning: fan 1 12 %, fan 2 17 %.
 #   Heater (relay 1): ON when the average temperature drops below "Temperature min",
 #                     OFF when it rises above "Temperature max" (holds its state in between).
-#   Fan 2 (channel 2): ON at its set speed when the average humidity rises above "Humidity max",
-#                     OFF when it drops below "Humidity min".
+#   Humid mode: on when the average humidity rises above "Humidity max", off below "Humidity min".
+#     Not humid: fan 1 at "Fan 1 speed, not humid"; fan 2 off, or at "Fan 2 speed, not humid" if set on.
+#     Humid:     fan 1 at "Fan 1 speed, humid"; fan 2 at "Fan 2 speed, humid" (both on).
 #   An SHT41 can sit on any of the 8 mux ports. Each port has a role (inside: middle / front door /
 #   back, outside, or not used), set on the page.
 #   Control uses the average of the inside sensors that reported in the last 2 min. None → heater OFF.
@@ -275,6 +276,14 @@ globals:
     restore_value: false
     initial_value: "0"
   - id: manual_fan2
+    type: bool
+    restore_value: false
+    initial_value: "false"
+  - id: fan2_dry_on         # fan 2 runs (at fan2_dry) when not humid
+    type: bool
+    restore_value: true
+    initial_value: "false"
+  - id: humid               # humid mode: on above Humidity max, off below Humidity min
     type: bool
     restore_value: false
     initial_value: "false"
@@ -688,7 +697,7 @@ number:
       - script.execute: control_step
   - platform: template
     id: fan1_speed
-    name: "Fan 1 speed (always on)"
+    name: "Fan 1 speed, not humid"
     icon: mdi:fan
     unit_of_measurement: "%"
     min_value: 12
@@ -701,8 +710,36 @@ number:
     on_value:
       - script.execute: control_step
   - platform: template
+    id: fan1_humid
+    name: "Fan 1 speed, humid"
+    icon: mdi:fan
+    unit_of_measurement: "%"
+    min_value: 12
+    max_value: 100
+    step: 1
+    initial_value: 70
+    optimistic: true
+    restore_value: true
+    mode: box
+    on_value:
+      - script.execute: control_step
+  - platform: template
+    id: fan2_dry
+    name: "Fan 2 speed, not humid"
+    icon: mdi:fan-plus
+    unit_of_measurement: "%"
+    min_value: 17
+    max_value: 100
+    step: 1
+    initial_value: 30
+    optimistic: true
+    restore_value: true
+    mode: box
+    on_value:
+      - script.execute: control_step
+  - platform: template
     id: fan2_speed
-    name: "Fan 2 speed (when humid)"
+    name: "Fan 2 speed, humid"
     icon: mdi:fan-plus
     unit_of_measurement: "%"
     min_value: 17
@@ -836,6 +873,9 @@ interval:
             else if (k == "h_max") setnum(id(h_max));
             else if (k == "fan1") setnum(id(fan1_speed));
             else if (k == "fan2") setnum(id(fan2_speed));
+            else if (k == "fan1_h") setnum(id(fan1_humid));
+            else if (k == "fan2_n") setnum(id(fan2_dry));
+            else if (k == "fan2_n_on") id(fan2_dry_on) = on;
             else if (k.size() == 5 && k.compare(0, 4, "role") == 0 && f >= 0 && f <= 4) {
               uint8_t r = (uint8_t) f;
               switch (k[4]) { case '1': id(role1) = r; break; case '2': id(role2) = r; break;
@@ -880,7 +920,7 @@ interval:
           s.rpm2 = std::isnan(r2) ? 0 : (uint16_t) r2;
           s.fan1 = id(fan_ch1).state ? (uint8_t) id(fan_ch1).speed : 0;
           s.fan2 = id(fan_ch2).state ? (uint8_t) id(fan_ch2).speed : 0;
-          s.flags = ((id(relay_bits) & 0x01) ? 1 : 0) | (id(drying).state ? 2 : 0);
+          s.flags = ((id(relay_bits) & 0x01) ? 1 : 0) | (id(drying).state ? 2 : 0) | (id(humid) ? 4 : 0);
           biltong::add_sample(s);
   # Mux/SHT41s that didn't answer are retried every 30 s (script sensor_retry).
   - interval: 30s
@@ -1007,6 +1047,10 @@ script:
           biltong::jnum(j, "h_max", id(h_max).state, 0);
           biltong::jnum(j, "fan1", id(fan1_speed).state, 0);
           biltong::jnum(j, "fan2", id(fan2_speed).state, 0);
+          biltong::jnum(j, "fan1_h", id(fan1_humid).state, 0);
+          biltong::jnum(j, "fan2_n", id(fan2_dry).state, 0);
+          biltong::jbool(j, "fan2_n_on", id(fan2_dry_on));
+          biltong::jbool(j, "humid", id(humid));
           biltong::jnum(j, "fan1_out", id(fan_ch1).state ? id(fan_ch1).speed : 0, 0);
           biltong::jnum(j, "fan2_out", id(fan_ch2).state ? id(fan_ch2).speed : 0, 0);
           biltong::jnum(j, "rpm1", id(rpm_ch1).state, 0);
@@ -1101,11 +1145,6 @@ script:
           };
           pub(id(avg_temp), t); pub(id(avg_hum), h);
 
-          // --- fan 1: always on at its set speed ---
-          int sp1 = (int) id(fan1_speed).state;
-          if (!id(fan_ch1).state || id(fan_ch1).speed != sp1) {
-            auto c = id(fan_ch1).turn_on(); c.set_speed(sp1); c.perform();
-          }
 
           bool on = id(drying).state;
           float tmin = id(t_min).state, tmax = id(t_max).state;
@@ -1139,15 +1178,25 @@ script:
             id(relay1).turn_off();
           }
 
-          // --- fan 2 with hysteresis ---
-          bool f2 = id(fan_ch2).state, want2 = f2;
-          if (man) want2 = id(manual_fan2);
-          else if (!on) want2 = false;
-          else if (hmin >= hmax) { want2 = false; if (msg.empty()) msg = "Humidity min must be below max"; }
-          else if (std::isnan(h)) want2 = false;
-          else if (h > hmax) want2 = true;
-          else if (h < hmin) want2 = false;
-          int sp2 = (int) id(fan2_speed).state;
+          // --- humid mode (hysteresis) and fans ---
+          // Not humid: fan 1 at fan1_speed, fan 2 at fan2_dry if fan2_dry_on, else off.
+          // Humid:     fan 1 at fan1_humid, fan 2 at fan2_speed (both always on).
+          // Drying off: the not-humid settings. Fan 1 never stops: air must always flow.
+          bool hum = id(humid);
+          if (!on) hum = false;
+          else if (hmin >= hmax) { hum = false; if (msg.empty()) msg = "Humidity min must be below max"; }
+          else if (std::isnan(h)) hum = false;
+          else if (h > hmax) hum = true;
+          else if (h < hmin) hum = false;
+          id(humid) = hum;
+          int sp1 = (int) (hum ? id(fan1_humid).state : id(fan1_speed).state);
+          bool want2 = hum || id(fan2_dry_on);
+          int sp2 = (int) (hum ? id(fan2_speed).state : id(fan2_dry).state);
+          if (man) { want2 = id(manual_fan2); sp2 = (int) id(fan2_speed).state; }
+          if (!id(fan_ch1).state || id(fan_ch1).speed != sp1) {
+            auto c = id(fan_ch1).turn_on(); c.set_speed(sp1); c.perform();
+          }
+          bool f2 = id(fan_ch2).state;
           if (want2 && (!f2 || id(fan_ch2).speed != sp2)) {
             auto c = id(fan_ch2).turn_on(); c.set_speed(sp2); c.perform();
           } else if (!want2 && f2) {
@@ -1156,8 +1205,8 @@ script:
 
           if (msg.empty()) {
             char b[96];
-            snprintf(b, sizeof b, "Drying: heater %s, fan 2 %s (%d inside sensor%s)",
-                     (id(relay_bits) & 0x01) ? "on" : "off", id(fan_ch2).state ? "on" : "off", tn, tn == 1 ? "" : "s");
+            snprintf(b, sizeof b, "Drying: heater %s, %s (%d inside sensor%s)",
+                     (id(relay_bits) & 0x01) ? "on" : "off", id(humid) ? "humid" : "not humid", tn, tn == 1 ? "" : "s");
             msg = b;
           }
           if (id(control_status).state != msg) id(control_status).publish_state(msg);
