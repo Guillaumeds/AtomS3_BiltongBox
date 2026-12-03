@@ -109,7 +109,9 @@ i2c:
   scl: GPIO1
   # 50 kHz: the far SHT41 hangs on ~1 m of thin Qwiic cable (wiring guide B11: drop to 50 kHz if reads fail).
   frequency: 50kHz
-  scan: true
+  # No start-up scan: its address-only probes can lock up the 4Relay unit's microcontroller,
+  # which then holds the bus low. The diagnostics scan (script i2c_scan) skips 0x26.
+  scan: false
 
 tca9548a:
   - id: mux
@@ -924,6 +926,9 @@ script:
             int timeouts = 0;
             for (uint8_t a = 0x08; a < 0x78; a++) {
               App.feed_wdt();
+              // Never send an address-only probe to the 4Relay unit (0x26): its microcontroller can lock up
+              // and hold the bus low. It's checked separately with a normal 1-byte read.
+              if (a == 0x26) continue;
               auto err = bus->write(a, nullptr, 0);
               if (err == i2c::ERROR_OK) {
                 char b[8]; snprintf(b, sizeof b, "0x%02X ", a); out += b;
@@ -941,6 +946,11 @@ script:
             return out;
           };
           std::string main_bus = scan(id(bus_main));
+          {
+            uint8_t b0;
+            if (main_bus.compare(0, 3, "bus") != 0 && id(bus_main).read(0x26, &b0, 1) == i2c::ERROR_OK)
+              main_bus = main_bus == "nothing" ? "0x26" : "0x26 " + main_bus;
+          }
           std::string r = "Main bus: " + main_bus;
           if (main_bus.compare(0, 3, "bus") == 0) {
             for (int p = 0; p < 8; p++) r += " | Port " + std::to_string(p) + ": not scanned";
