@@ -15,6 +15,22 @@ env:
   BASE_URL: "https://guillaumeds.github.io/AtomS3_BiltongBox"
 
 jobs:
+  worker-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Worker unit tests
+        working-directory: worker
+        run: npm test
+      - name: Syntax check
+        run: |
+          node --check worker/src/index.js
+          node --check worker/public/app.js
+          node --check worker/public/box3d.js
+
   firmware:
     runs-on: ubuntu-latest
     steps:
@@ -38,9 +54,12 @@ jobs:
       - name: Compile
         env:
           AP_PASSWORD: ${{ secrets.AP_PASSWORD }}
+          INGEST_TOKEN: ${{ secrets.INGEST_TOKEN }}
         run: |
           args=(-s fw_version "$FW_VERSION" -s api_base "$BASE_URL")
           if [ -n "$AP_PASSWORD" ]; then args+=(-s ap_password "$AP_PASSWORD"); fi
+          if [ -n "$INGEST_TOKEN" ]; then args+=(-s ingest_token "$INGEST_TOKEN");
+          else echo "::warning::INGEST_TOKEN not set: this firmware won't log to box.briefbudget.com or follow sessions"; fi
           set -o pipefail
           if ! esphome "${args[@]}" compile firmware/biltong-box.yaml 2>&1 | tee /tmp/build.log; then
             # Surface the error as an annotation (readable without signing in to the logs).
@@ -81,3 +100,65 @@ jobs:
           git add -A
           git commit -q -m "Publish ${GITHUB_SHA::7}"
           git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" gh-pages
+
+  # Cloudflare Worker + D1 + R2 at https://box.briefbudget.com (site, API, diary media, install page).
+  # Creates the D1 database and R2 bucket on the first run. Skipped while CLOUDFLARE_API_TOKEN is not set.
+  cloudflare:
+    needs: [worker-test, firmware]
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+    steps:
+      - name: Check Cloudflare token
+        id: gate
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "::warning::CLOUDFLARE_API_TOKEN not set; box.briefbudget.com was not deployed (see docs/SETUP.md)."
+            echo "go=false" >> "$GITHUB_OUTPUT"
+          else echo "go=true" >> "$GITHUB_OUTPUT"; fi
+      - uses: actions/checkout@v4
+        if: steps.gate.outputs.go == 'true'
+      - uses: actions/download-artifact@v4
+        if: steps.gate.outputs.go == 'true'
+        with:
+          pattern: biltong-box-firmware-*
+          path: worker/public/firmware
+          merge-multiple: true
+      - uses: actions/setup-node@v4
+        if: steps.gate.outputs.go == 'true'
+        with:
+          node-version: 22
+      - name: Create D1 database and R2 bucket if missing
+        if: steps.gate.outputs.go == 'true'
+        working-directory: worker
+        run: |
+          W="npx --yes wrangler@4"
+          find_id() { $W d1 list --json 2>/dev/null | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const j=JSON.parse(s.slice(s.indexOf("[")));const d=j.find(x=>x.name==="biltong-box");console.log(d?d.uuid:"")})'; }
+          ID=$(find_id)
+          if [ -z "$ID" ]; then $W d1 create biltong-box; ID=$(find_id); fi
+          [ -n "$ID" ] || { echo "::error::Could not find or create the D1 database"; exit 1; }
+          sed -i "s/__D1_ID__/$ID/" wrangler.toml
+          $W r2 bucket list | grep -q 'biltong-box-media' || $W r2 bucket create biltong-box-media
+      - name: Apply D1 migrations
+        if: steps.gate.outputs.go == 'true'
+        working-directory: worker
+        run: npx --yes wrangler@4 d1 migrations apply biltong-box --remote
+      - name: Deploy Worker
+        if: steps.gate.outputs.go == 'true'
+        working-directory: worker
+        run: npx --yes wrangler@4 deploy
+      - name: Set Worker secrets
+        if: steps.gate.outputs.go == 'true'
+        working-directory: worker
+        env:
+          INGEST_TOKEN: ${{ secrets.INGEST_TOKEN }}
+          ADMIN_TOKEN: ${{ secrets.ADMIN_TOKEN }}
+        run: |
+          node -e '
+            const s = {};
+            for (const k of ["INGEST_TOKEN", "ADMIN_TOKEN"]) if (process.env[k]) s[k] = process.env[k];
+            require("fs").writeFileSync("/tmp/secrets.json", JSON.stringify(s));
+          '
+          npx --yes wrangler@4 secret bulk /tmp/secrets.json
+          rm -f /tmp/secrets.json

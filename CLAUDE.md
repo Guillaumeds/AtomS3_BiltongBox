@@ -8,3 +8,7 @@
 - The device pulls OTA updates from `https://guillaumeds.github.io/AtomS3_BiltongBox/firmware/manifest.json`.
   Never commit secrets: the repo is public.
 - Same pattern as the oil monitor (repo `Guillaumeds/ATOMS3_OilHeater`).
+- Cloud site `https://box.briefbudget.com`: Worker in `worker/` (D1 `biltong-box`, R2 `biltong-box-media`),
+  deployed by the `cloudflare` job on `main`. Session schedule logic and physics live in `worker/src/model.js`
+  (the firmware only applies the one-line plan it gets back from `/api/ingest`). Run `cd worker && npm test`.
+- The 3D cabinet is procedural (`worker/public/box3d.js`), redrawn from the scans; no model files.

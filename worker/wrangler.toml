@@ -1,0 +1,35 @@
+name = "biltong-box"
+main = "src/index.js"
+compatibility_date = "2025-09-01"
+account_id = "f9182d7b8ac3c10c1edcb8699f39d76c"
+workers_dev = true
+
+routes = [
+  { pattern = "box.briefbudget.com", custom_domain = true },
+]
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+run_worker_first = ["/api/*", "/media/*"]
+
+# database_id is filled in by the deploy workflow (it creates the database on the first run).
+[[d1_databases]]
+binding = "DB"
+database_name = "biltong-box"
+database_id = "__D1_ID__"
+migrations_dir = "migrations"
+
+[[r2_buckets]]
+binding = "MEDIA"
+bucket_name = "biltong-box-media"
+
+[triggers]
+crons = ["7 3 * * *"]
+
+[observability]
+enabled = true
+
+# Secrets (set by the deploy workflow, never committed):
+#   INGEST_TOKEN  - shared with the firmware, authorises POST /api/ingest
+#   ADMIN_TOKEN   - authorises sessions, diary and uploads from the site

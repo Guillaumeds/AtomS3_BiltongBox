@@ -100,3 +100,42 @@ API: `GET /api/state` (JSON), `GET /api/history` (binary, format in `biltong_web
 - `.local` names don't always work on Windows: use the IP address.
 - Address-only I2C probes can lock up the 4Relay unit's microcontroller, so the firmware never sends
   them to 0x26, and the start-up scan is off. The diagnostics scan runs in small background steps.
+
+## Cloud site: https://box.briefbudget.com
+
+Live 3D chamber view, telemetry, drying sessions with day/night schedules, and a diary with photos and
+videos. A Cloudflare Worker (`worker/`) with a D1 database (`biltong-box`, readings and sessions) and an
+R2 bucket (`biltong-box-media`, photos and videos). Same pattern as the oil monitor.
+
+### GitHub repository secrets (Settings → Secrets and variables → Actions)
+
+| Secret | What to put in it |
+|---|---|
+| `CLOUDFLARE_API_TOKEN` | A Cloudflare API token, permissions below. Without it the site isn't deployed (firmware still builds). |
+| `INGEST_TOKEN` | A long random string (32+ letters and digits). Compiled into the firmware and given to the Worker. |
+| `ADMIN_TOKEN` | Another long random string. Type it into the site (🔒, top right) to create sessions and write the diary. |
+
+The oil monitor's token can be reused if it gets **R2 Storage → Edit** added. Cloudflare dashboard → My Profile →
+API Tokens → Create Token → *Custom token*:
+
+- Account → **Workers Scripts** → Edit
+- Account → **D1** → Edit
+- Account → **Workers R2 Storage** → Edit
+- Account → **Account Settings** → Read
+- Zone → **Workers Routes** → Edit — Zone Resources: *Specific zone* → `briefbudget.com`
+- Zone → **DNS** → Edit — same zone (for the `box.briefbudget.com` custom domain)
+
+The first deploy from `main` creates the D1 database and R2 bucket, runs the migrations, deploys the Worker
+and attaches `box.briefbudget.com`. The R2 access keys (S3 API) are not needed.
+
+### How sessions drive the box
+
+Every minute the AtomS3 posts a reading to `/api/ingest`; the reply is the plan for that moment (day or night
+targets of the running session). The box applies it to its Temperature min/max and Humidity min/max and turns
+Drying on; when the session ends it turns Drying off and goes back to its own settings an hour later.
+Manual mode on the local `/basic` page ignores the plan. Humidity target ± band becomes Humidity min/max
+(humid mode: both fans faster above the max). The box can heat but not cool, so night targets below the
+outside temperature are not reachable.
+
+Note: the firmware binary is public (GitHub Pages), so the ingest token inside it can be extracted. It only
+allows posting readings; the admin token never leaves the browser where you typed it.

@@ -1,0 +1,2 @@
+{ "name": "Biltong Box", "short_name": "Biltong", "start_url": "/", "display": "standalone", "background_color": "#03070a", "theme_color": "#03070a",
+  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" }] }

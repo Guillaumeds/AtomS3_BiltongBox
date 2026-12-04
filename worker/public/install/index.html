@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Install Biltong Box firmware</title><link rel="icon" href="/icon.svg">
+  <script type="module" src="https://unpkg.com/esp-web-tools@10.2.1/dist/web/install-button.js?module"></script>
+  <style>
+    body { font: 16px/1.5 system-ui, sans-serif; max-width: 40rem; margin: 2rem auto; padding: 0 1rem; color: #222; }
+    .btn { font: inherit; padding: .7rem 1.4rem; border: 0; border-radius: .5rem; background: #8a3b12; color: #fff; cursor: pointer; }
+    .muted { color: #666; font-size: .9rem; }
+    code { background: #f2f2f2; padding: 0 .25rem; border-radius: .2rem; }
+  </style>
+</head>
+<body>
+  <h1>Biltong Box firmware</h1>
+  <p>Use Chrome or Edge on a laptop. Plug the AtomS3-Lite in with a USB-C <strong>data</strong> cable, then press the button.</p>
+  <esp-web-install-button manifest="/firmware/manifest.json">
+    <button slot="activate" class="btn">Connect &amp; install</button>
+    <span slot="unsupported">This browser can't talk to USB devices. Use Chrome or Edge on a laptop.</span>
+    <span slot="not-allowed">USB access needs this page to be opened over HTTPS.</span>
+  </esp-web-install-button>
+  <ol>
+    <li>Pick the port that appears (often "USB JTAG/serial debug unit").</li>
+    <li>Choose <em>Install Biltong Box</em> and allow it to erase the device.</li>
+    <li>When it finishes, choose <em>Connect to Wi-Fi</em> and enter your home Wi-Fi.</li>
+    <li>Unplug. From now on updates arrive over Wi-Fi.</li>
+  </ol>
+  <p class="muted">If the port doesn't appear: hold the AtomS3's reset button for about 2 seconds until the LED turns green, then try again.</p>
+  <p>Control page on the home Wi-Fi: <a href="http://biltong-box.local/">http://biltong-box.local/</a></p>
+  <p class="muted">Current build: <code id="ver">…</code></p>
+  <script>
+    fetch("/firmware/manifest.json", { cache: "no-store" }).then(r => r.json())
+      .then(m => document.getElementById("ver").textContent = m.version)
+      .catch(() => document.getElementById("ver").textContent = "not published yet");
+  </script>
+</body>
+</html>

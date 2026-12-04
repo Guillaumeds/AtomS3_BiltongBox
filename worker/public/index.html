@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#03070a">
+  <title>Biltong Box</title>
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="stylesheet" href="style.css">
+  <script type="importmap">{ "imports": { "three": "/vendor/three/build/three.module.min.js", "three/addons/": "/vendor/three/examples/jsm/" } }</script>
+</head>
+<body>
+  <header class="bar">
+    <a class="brand" href="#/"><i></i>BILTONG<b>//</b>BOX</a>
+    <nav>
+      <a href="#/" data-nav="live">Live</a>
+      <a href="#/sessions" data-nav="sessions">Sessions</a>
+      <a href="#/data" data-nav="data">Data</a>
+    </nav>
+    <span class="sp"></span>
+    <span id="conn" class="pill">LINKING…</span>
+    <button id="lock" class="iconbtn" title="Admin: create sessions, write the diary">🔒</button>
+  </header>
+
+  <main class="wrap">
+    <!-- ================= LIVE ================= -->
+    <section id="v-live">
+      <div class="stage" id="stage">
+        <canvas id="c3d"></canvas>
+        <div class="boot">INITIALISING CHAMBER MODEL</div>
+        <div class="tag" id="tag-front" style="color:var(--c-front)"><div class="in"><span class="ln"></span><div class="box"><span>FRONT · LOW</span><b>–</b></div></div></div>
+        <div class="tag" id="tag-mid" style="color:var(--c-mid)"><div class="in"><span class="ln"></span><div class="box"><span>MIDDLE</span><b>–</b></div></div></div>
+        <div class="tag" id="tag-back" style="color:var(--c-back)"><div class="in"><span class="ln"></span><div class="box"><span>BACK · HIGH</span><b>–</b></div></div></div>
+        <div class="tag" id="tag-out" style="color:var(--c-out)"><div class="in"><span class="ln"></span><div class="box"><span>AMBIENT</span><b>–</b></div></div></div>
+
+        <div class="hud hud-tl">
+          <div class="kicker" id="h-kicker">CHAMBER CLIMATE</div>
+          <div class="hud-big num" id="h-t">–<small>°C</small></div>
+          <div class="hud-rh num" id="h-h">–<small> %RH</small></div>
+          <div class="hud-sub" id="h-sub">Waiting for the box…</div>
+        </div>
+        <div class="hud hud-tr">
+          <div class="ring" id="ring">
+            <svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="52" fill="none" stroke="rgba(255,255,255,.07)" stroke-width="6"/>
+              <circle id="ring-arc" cx="60" cy="60" r="52" fill="none" stroke="url(#rg)" stroke-width="6" stroke-linecap="round" stroke-dasharray="0 999"/>
+              <defs><linearGradient id="rg"><stop offset="0" stop-color="#3fe0b8"/><stop offset="1" stop-color="#ffb347"/></linearGradient></defs></svg>
+            <div class="lbl"><b class="num" id="ring-v">—</b><span id="ring-l">NO SESSION</span></div>
+          </div>
+          <div class="muted small" id="ring-sub" style="margin-top:8px"></div>
+        </div>
+        <div class="hud hud-bl">
+          <div class="metric"><div class="k">Airflow</div><div class="v num" id="m-flow">–</div></div>
+          <div class="metric"><div class="k">Air changes</div><div class="v num" id="m-ach">–</div></div>
+          <div class="metric"><div class="k">Moisture out</div><div class="v num" id="m-water">–</div></div>
+        </div>
+        <div class="hud hud-br">
+          <div class="metric"><div class="k">Fan 2 · 3×120 top</div><div class="v num" id="m-f2">–</div></div>
+          <div class="metric"><div class="k">Fan 1 · 40 back</div><div class="v num" id="m-f1">–</div></div>
+          <div class="metric"><div class="k">Heater pads</div><div class="v num" id="m-heat">–</div></div>
+        </div>
+        <div class="hud hud-bottom" id="chips">
+          <button class="chip" data-view="hero">Orbit</button>
+          <button class="chip" data-view="front">Front</button>
+          <button class="chip" data-view="inside">Inside</button>
+          <button class="chip" data-view="top">Top box</button>
+          <button class="chip" data-view="back">Back</button>
+          <span class="chip sep">|</span>
+          <button class="chip" data-tog="holo">Holo</button>
+          <button class="chip on" data-tog="doors">Doors</button>
+          <button class="chip" data-tog="lid">Lid</button>
+          <button class="chip on" data-tog="airflow">Airflow</button>
+          <button class="chip" data-field="0">Heat map</button>
+          <button class="chip" data-field="1">Humidity map</button>
+        </div>
+      </div>
+
+      <div class="grid g4 sec">
+        <div class="card tile"><div class="k">Inside · average</div><div class="v num" id="k-in">–</div><div class="s" id="k-in-s">–</div><div class="bar-mini"><i id="k-in-b" style="width:0"></i></div></div>
+        <div class="card tile"><div class="k">Outside · ambient</div><div class="v num" id="k-out">–</div><div class="s" id="k-out-s">–</div></div>
+        <div class="card tile"><div class="k">Dew point · in / out</div><div class="v num" id="k-dew">–</div><div class="s" id="k-dew-s">–</div></div>
+        <div class="card tile"><div class="k">Drying power · VPD</div><div class="v num" id="k-vpd">–</div><div class="s" id="k-vpd-s">How hungry the air is for water</div></div>
+      </div>
+
+      <div class="grid g2 sec">
+        <div class="card">
+          <h2>Distribution inside</h2>
+          <div class="dist">
+            <svg viewBox="0 0 220 230" id="dist-svg"></svg>
+            <table><thead><tr><th>Position</th><th>°C</th><th>%RH</th><th>Δ avg</th></tr></thead><tbody id="dist-t"></tbody></table>
+          </div>
+          <p class="muted small" id="dist-note" style="margin:12px 0 0"></p>
+        </div>
+        <div class="card">
+          <h2>Control</h2>
+          <div class="grid g2">
+            <div><div class="kicker m">Mode</div><div style="font-size:1.15rem;margin-top:6px" id="c-mode">–</div></div>
+            <div><div class="kicker m">Phase</div><div style="font-size:1.15rem;margin-top:6px" id="c-phase">–</div></div>
+            <div><div class="kicker m">Temperature band</div><div class="num" style="font-size:1.15rem;margin-top:6px" id="c-tband">–</div></div>
+            <div><div class="kicker m">Humidity band</div><div class="num" style="font-size:1.15rem;margin-top:6px" id="c-hband">–</div></div>
+          </div>
+          <p class="muted small" id="c-status" style="margin:16px 0 0"></p>
+          <p class="muted small" id="c-fw" style="margin:6px 0 0"></p>
+        </div>
+      </div>
+
+      <div class="card sec">
+        <div class="row between" style="margin-bottom:12px">
+          <h2 style="margin:0;flex:1">Telemetry</h2>
+          <div class="tabs" id="range"><button data-h="6">6H</button><button data-h="24" class="on">24H</button><button data-h="72">3D</button><button data-h="168">7D</button><button data-h="720">30D</button></div>
+        </div>
+        <div id="charts-live" class="charts"></div>
+      </div>
+    </section>
+
+    <!-- ================= SESSIONS ================= -->
+    <section id="v-sessions" class="hidden">
+      <div class="row between sec">
+        <div><div class="kicker">Drying log</div><h1 style="margin-top:6px">Sessions</h1></div>
+        <button class="btn admin-only" id="new-btn">+ New session</button>
+      </div>
+      <form class="card sec hidden" id="new-form" autocomplete="off">
+        <h2>Plan a drying session</h2>
+        <div class="row" style="margin-bottom:14px"><span class="muted small">Presets:</span>
+          <button type="button" class="chip" data-preset="classic">Classic · 6 days</button>
+          <button type="button" class="chip" data-preset="fast">Warm & quick · 3 days</button>
+          <button type="button" class="chip" data-preset="slow">Cold & slow · 9 days</button>
+        </div>
+        <div class="grid g3">
+          <label>Name<input name="name" required placeholder="Silverside, peri-peri"></label>
+          <label>Meat<input name="meat" placeholder="Beef silverside"></label>
+          <label>Cut / thickness<input name="cut" placeholder="20 mm strips, with the grain"></label>
+          <label>Start<input name="start" type="datetime-local" required></label>
+          <label>Drying time (days)<input name="days" type="number" step="0.25" min="0.25" max="60" required value="6"></label>
+          <label>Wet weight (g)<input name="weight_start_g" type="number" step="1" min="0"></label>
+        </div>
+        <div class="grid g2 sec">
+          <div class="phase day"><div class="ttl">☀ DAY · FROM <input name="day_from" type="time" value="07:00" style="width:auto;display:inline;padding:4px 8px"></div>
+            <div class="grid g3">
+              <label>Min °C<input name="day_t_lo" type="number" step="0.5" value="18"></label>
+              <label>Max °C<input name="day_t_hi" type="number" step="0.5" value="20"></label>
+              <label>Target %RH<input name="day_h" type="number" step="1" value="40"></label>
+            </div></div>
+          <div class="phase night"><div class="ttl">☾ NIGHT · FROM <input name="night_from" type="time" value="19:00" style="width:auto;display:inline;padding:4px 8px"></div>
+            <div class="grid g3">
+              <label>Min °C<input name="night_t_lo" type="number" step="0.5" value="10"></label>
+              <label>Max °C<input name="night_t_hi" type="number" step="0.5" value="12"></label>
+              <label>Target %RH<input name="night_h" type="number" step="1" value="60"></label>
+            </div></div>
+        </div>
+        <div class="grid g3 sec">
+          <label>Humidity band ± %<input name="h_band" type="number" step="0.5" value="3"></label>
+          <label style="grid-column: span 2">Recipe · spice · vinegar<input name="recipe" placeholder="Coarse coriander, black pepper, rock salt, brown vinegar dip 30 min"></label>
+        </div>
+        <p class="muted small">The box heats when below the min, stops above the max. Above target + band it runs both fans hard (humid mode), below target − band it drops back. It can only cool down to the outside temperature.</p>
+        <div class="row"><button class="btn">Schedule session</button><button type="button" class="btn ghost" id="new-cancel">Cancel</button><span class="err" id="new-err"></span></div>
+      </form>
+      <div class="slist sec" id="slist"></div>
+    </section>
+
+    <!-- ================= ONE SESSION ================= -->
+    <section id="v-session" class="hidden"></section>
+
+    <!-- ================= DATA ================= -->
+    <section id="v-data" class="hidden">
+      <div class="sec"><div class="kicker">Research</div><h1 style="margin-top:6px">Data &amp; insights</h1></div>
+      <div class="grid g2 sec">
+        <div class="card">
+          <h2>Export</h2>
+          <p class="muted">Every minute the box logs all four sensors, both fan channels (command and measured rpm), the heater, the control mode and the targets it was following. Download it for analysis or to train better control.</p>
+          <div class="row"><a class="btn" id="exp-all" href="/api/export.csv">All readings · CSV</a><a class="btn ghost" id="exp-30" href="#">Last 30 days</a></div>
+        </div>
+        <div class="card">
+          <h2>How the numbers are worked out</h2>
+          <p class="muted small"><b>Absolute humidity</b> (g/m³): water actually in the air, from temperature and %RH. <b>Moisture out</b> = (inside − outside absolute humidity) × airflow: the water the fans carry out of the box. Summed over a session it estimates how much water the meat lost; compare with the weighed loss to calibrate the airflow factor.</p>
+          <p class="muted small"><b>Airflow</b> is estimated from measured fan rpm: 3 × 120 mm ≈ 100 m³/h each at 1800 rpm and 1 × 40 mm ≈ 10 m³/h at 6000 rpm, × 0.45 for the box's resistance. <b>VPD</b>: vapour pressure deficit, the drying pull of the air. <b>Spread</b>: hottest minus coolest inside position.</p>
+        </div>
+      </div>
+      <div class="card sec">
+        <h2>Water balance · last 7 days</h2>
+        <div id="charts-data" class="charts"></div>
+      </div>
+    </section>
+    <footer>BILTONG//BOX · ATOMS3 CONTROLLER · <a href="/install/">FIRMWARE</a></footer>
+  </main>
+  <div class="tip" id="tip"></div>
+  <script type="module" src="app.js"></script>
+</body>
+</html>

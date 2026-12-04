@@ -22,6 +22,12 @@
 #   back, outside, or not used), set on the page.
 #   Control uses the average of the inside sensors that reported in the last 2 min. None → heater OFF.
 #
+# Cloud (every 60 s): POST a reading to ${cloud_base}/api/ingest. The reply is one line, the plan of the
+#   drying session running now: "plan=0" (no session: keep the settings above), "plan=1 dry=0" (session
+#   ended: Drying off) or "plan=1 dry=1 t_min=.. t_max=.. h_min=.. h_max=.." (set these, Drying on).
+#   The schedule (day/night targets) lives in the Worker, so it changes without a reflash. Manual mode
+#   (the /basic page) ignores the plan. Without Wi-Fi the box keeps the last setpoints it received.
+#
 # Updates are pulled over Wi-Fi from ${api_base}/firmware/manifest.json (GitHub Pages),
 # every 5 minutes, at boot, and when the front button is pressed.
 # Control page on the home Wi-Fi: http://biltong-box.local/ (firmware/ui/index.html, API in biltong_web.h)
@@ -32,6 +38,10 @@ substitutions:
   name: biltong-box
   fw_version: "0.0.0-dev"
   api_base: "https://guillaumeds.github.io/AtomS3_BiltongBox"
+  # Cloud logging + drying sessions (https://box.briefbudget.com). CI sets ingest_token from the
+  # INGEST_TOKEN repository secret; with no token the box doesn't post and runs on its own settings.
+  cloud_base: "https://box.briefbudget.com"
+  ingest_token: ""
   # Fallback hotspot password; CI overrides it with the AP_PASSWORD repository secret if one is set.
   ap_password: "biltong-setup"
 
@@ -974,6 +984,10 @@ interval:
   - interval: 5s
     then:
       - script.execute: control_step
+  # Cloud log + session plan.
+  - interval: 60s
+    then:
+      - script.execute: cloud_post
   # While testing, look for new firmware every 5 minutes (a tiny JSON fetch from GitHub Pages).
   - interval: 5min
     then:
@@ -1210,6 +1224,80 @@ script:
             msg = b;
           }
           if (id(control_status).state != msg) id(control_status).publish_state(msg);
+  - id: cloud_post
+    mode: single
+    then:
+      - if:
+          condition:
+            lambda: 'return wifi::global_wifi_component->is_connected() && strlen("${ingest_token}") > 0;'
+          then:
+            - http_request.post:
+                url: ${cloud_base}/api/ingest
+                capture_response: true
+                max_response_buffer_size: 256
+                request_headers:
+                  Content-Type: application/json
+                  Authorization: "Bearer ${ingest_token}"
+                json: |-
+                  // Per-position averages (a role can have more than one sensor). Roles: 1 middle, 2 front, 3 back, 4 outside.
+                  sensor::Sensor *ts_[8] = {id(t1), id(t2), id(t3), id(t4), id(t5), id(t6), id(t7), id(t8)};
+                  sensor::Sensor *hs_[8] = {id(h1), id(h2), id(h3), id(h4), id(h5), id(h6), id(h7), id(h8)};
+                  uint8_t roles[8] = {id(role1), id(role2), id(role3), id(role4), id(role5), id(role6), id(role7), id(role8)};
+                  const char *names[5] = {"", "mid", "front", "back", "out"};
+                  for (int r = 1; r <= 4; r++) {
+                    float st = 0, sh = 0; int nt = 0, nh = 0;
+                    for (int i = 0; i < 8; i++) {
+                      if (roles[i] != r) continue;
+                      if (ts_[i]->has_state() && !std::isnan(ts_[i]->state)) { st += ts_[i]->state; nt++; }
+                      if (hs_[i]->has_state() && !std::isnan(hs_[i]->state)) { sh += hs_[i]->state; nh++; }
+                    }
+                    if (nt) root[std::string("t_") + names[r]] = st / nt;
+                    if (nh) root[std::string("h_") + names[r]] = sh / nh;
+                  }
+                  if (!std::isnan(id(avg_temp).state)) root["t_avg"] = id(avg_temp).state;
+                  if (!std::isnan(id(avg_hum).state)) root["h_avg"] = id(avg_hum).state;
+                  root["fan1"] = id(fan_ch1).state ? id(fan_ch1).speed : 0;
+                  root["fan2"] = id(fan_ch2).state ? id(fan_ch2).speed : 0;
+                  if (!std::isnan(id(rpm_ch1).state)) root["rpm1"] = id(rpm_ch1).state;
+                  if (!std::isnan(id(rpm_ch2).state)) root["rpm2"] = id(rpm_ch2).state;
+                  root["heater"] = (id(relay_bits) & 0x01) ? 1 : 0;
+                  root["humid"] = id(humid) ? 1 : 0;
+                  root["drying"] = id(drying).state ? 1 : 0;
+                  root["manual"] = id(manual) ? 1 : 0;
+                  root["t_min"] = id(t_min).state;
+                  root["t_max"] = id(t_max).state;
+                  root["h_min"] = id(h_min).state;
+                  root["h_max"] = id(h_max).state;
+                  if (!std::isnan(id(wifi_rssi).state)) root["rssi"] = id(wifi_rssi).state;
+                  root["uptime_s"] = (uint32_t) (millis() / 1000);
+                  root["fw"] = "${fw_version}";
+                  root["status"] = id(control_status).state;
+                on_response:
+                  then:
+                    - lambda: |-
+                        if (response->status_code != 200) {
+                          ESP_LOGW("cloud", "Ingest HTTP %d", response->status_code);
+                          return;
+                        }
+                        int plan = 0, dry = 0;
+                        float a = NAN, b = NAN, c = NAN, d = NAN;
+                        int n = sscanf(body.c_str(), "plan=%d dry=%d t_min=%f t_max=%f h_min=%f h_max=%f", &plan, &dry, &a, &b, &c, &d);
+                        if (n < 1 || plan == 0 || id(manual)) return;
+                        if (n >= 2 && dry == 0) {
+                          if (id(drying).state) { ESP_LOGI("cloud", "Session ended: Drying off"); id(drying).turn_off(); }
+                          return;
+                        }
+                        if (n < 6 || !(a < b) || !(c < d)) return;
+                        auto set = [](number::Number *num, float v) {
+                          if (fabsf(num->state - v) > 0.05f) num->make_call().set_value(v).perform();
+                        };
+                        set(id(t_min), a); set(id(t_max), b); set(id(h_min), c); set(id(h_max), d);
+                        if (!id(drying).state) { ESP_LOGI("cloud", "Session running: Drying on"); id(drying).turn_on(); }
+                on_error:
+                  then:
+                    - logger.log:
+                        level: WARN
+                        format: "Cloud post failed"
   - id: check_update
     mode: single
     then:

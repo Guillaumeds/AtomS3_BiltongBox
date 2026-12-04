@@ -1,0 +1,58 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { phaseAt, planAt, planLine, absHum, dewPoint, airflow, waterRemoved, inBand } from './model.js';
+
+const S = {
+  id: 1, start_ts: Date.UTC(2026, 11, 1, 12) / 1000, days: 6, tz: 'UTC', day_from: '07:00', night_from: '19:00',
+  day: { t_lo: 18, t_hi: 20, h: 40 }, night: { t_lo: 10, t_hi: 12, h: 60 }, h_band: 3,
+};
+const at = (d, h) => Date.UTC(2026, 11, d, h) / 1000;
+
+test('day and night phases', () => {
+  assert.equal(phaseAt(S, at(2, 8)), 'day');
+  assert.equal(phaseAt(S, at(2, 19)), 'night');
+  assert.equal(phaseAt(S, at(2, 3)), 'night');
+  assert.equal(phaseAt({ ...S, tz: 'Africa/Johannesburg' }, at(2, 5)), 'day'); // 07:00 local
+});
+
+test('night window that does not cross midnight', () => {
+  const s = { ...S, day_from: '22:00', night_from: '06:00' };
+  assert.equal(phaseAt(s, at(2, 23)), 'day');
+  assert.equal(phaseAt(s, at(2, 10)), 'night');
+});
+
+test('plan over the life of a session', () => {
+  assert.equal(planAt(S, at(1, 11)), null);
+  const p = planAt(S, at(2, 9));
+  assert.equal(p.drying, true);
+  assert.equal(p.t_min, 18);
+  assert.equal(p.h_min, 37);
+  assert.equal(p.h_max, 43);
+  assert.equal(planAt(S, at(7, 12)).drying, false);   // just ended
+  assert.equal(planAt(S, at(7, 14)), null);           // an hour later: hands back control
+  assert.equal(planAt({ ...S, status: 'cancelled' }, at(2, 9)), null);
+});
+
+test('plan line for the firmware', () => {
+  assert.equal(planLine(null), 'plan=0');
+  assert.equal(planLine({ drying: false }), 'plan=1 dry=0');
+  assert.match(planLine(planAt(S, at(2, 20))), /^plan=1 dry=1 t_min=10\.0 t_max=12\.0 h_min=57\.0 h_max=63\.0$/);
+});
+
+test('psychrometrics', () => {
+  assert.ok(Math.abs(absHum(20, 50) - 8.6) < 0.1);
+  assert.ok(Math.abs(dewPoint(20, 50) - 9.3) < 0.1);
+});
+
+test('water removed', () => {
+  const r = { t_avg: 20, h_avg: 60, t_out: 10, h_out: 60, rpm1: 6000, rpm2: 1800, fan1: 50, fan2: 50 };
+  assert.ok(airflow(r) > 100);
+  const rows = [0, 60, 120].map((ts) => ({ ...r, ts }));
+  const g = waterRemoved(rows);
+  assert.ok(g > 10 && g < 30, String(g));
+});
+
+test('time in band', () => {
+  const rows = [{ t_avg: 19, t_min: 18, t_max: 20, drying: 1 }, { t_avg: 25, t_min: 18, t_max: 20, drying: 1 }];
+  assert.equal(inBand(rows, 't_avg', 't_min', 't_max'), 0.5);
+});

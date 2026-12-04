@@ -1,0 +1,118 @@
+// Pure functions: drying schedule and air physics. No I/O, unit-tested in model.test.js.
+
+// ---------- schedule ----------
+// A session: { start_ts, days, tz, day_from:'07:00', night_from:'19:00',
+//              day:{t_lo,t_hi,h}, night:{t_lo,t_hi,h}, h_band }
+// h is the humidity target; the box runs "humid mode" (more extraction) above h + band
+// and drops back below h - band.
+
+const hm = (s) => {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(s || '');
+  return m ? Number(m[1]) * 60 + Number(m[2]) : null;
+};
+
+// Minutes after local midnight in an IANA time zone.
+export function localMinutes(ts, tz) {
+  const f = new Intl.DateTimeFormat('en-GB', { timeZone: tz || 'UTC', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+  const p = Object.fromEntries(f.formatToParts(new Date(ts * 1000)).map((x) => [x.type, x.value]));
+  return Number(p.hour) * 60 + Number(p.minute);
+}
+
+export function phaseAt(session, ts) {
+  const d = hm(session.day_from) ?? 420, n = hm(session.night_from) ?? 1140;
+  const m = localMinutes(ts, session.tz);
+  const isDay = d < n ? m >= d && m < n : m >= d || m < n;
+  return isDay ? 'day' : 'night';
+}
+
+export const sessionEnd = (s) => s.start_ts + Math.round(s.days * 86400);
+
+// What the box should do now. null = no session running: leave the box on its own settings.
+export function planAt(session, ts) {
+  if (!session || session.status === 'cancelled') return null;
+  const end = sessionEnd(session);
+  if (ts < session.start_ts) return null;
+  if (ts >= end) return ts < end + 3600 ? { drying: false, phase: 'done', session_id: session.id } : null;
+  const phase = phaseAt(session, ts);
+  const p = session[phase];
+  const band = session.h_band ?? 3;
+  return {
+    drying: true, phase, session_id: session.id,
+    t_min: p.t_lo, t_max: p.t_hi,
+    h_min: Math.max(0, p.h - band), h_max: Math.min(100, p.h + band),
+    progress: (ts - session.start_ts) / (end - session.start_ts),
+  };
+}
+
+// One-line plan the firmware parses with sscanf (no JSON parser needed on the device).
+export function planLine(plan) {
+  if (!plan) return 'plan=0';
+  if (!plan.drying) return 'plan=1 dry=0';
+  const f = (x) => Number(x).toFixed(1);
+  return `plan=1 dry=1 t_min=${f(plan.t_min)} t_max=${f(plan.t_max)} h_min=${f(plan.h_min)} h_max=${f(plan.h_max)}`;
+}
+
+// ---------- air physics ----------
+// Saturation vapour pressure (hPa), Magnus over water.
+export const svp = (t) => 6.112 * Math.exp((17.62 * t) / (243.12 + t));
+// Absolute humidity, g of water per m³ of air.
+export const absHum = (t, rh) => (t == null || rh == null ? null : (216.7 * (rh / 100) * svp(t)) / (273.15 + t));
+export function dewPoint(t, rh) {
+  if (t == null || rh == null || rh <= 0) return null;
+  const g = Math.log(rh / 100) + (17.62 * t) / (243.12 + t);
+  return (243.12 * g) / (17.62 - g);
+}
+// Vapour pressure deficit, kPa: how hungry the air is for water.
+export const vpd = (t, rh) => (t == null || rh == null ? null : (svp(t) * (1 - rh / 100)) / 10);
+
+// Free-air flow of the fans, m³/h. Fan 2 = three 120 mm fans, fan 1 = one 40 mm fan.
+// Nominal: 120 mm ≈ 100 m³/h at 1800 rpm, 40 mm ≈ 10 m³/h at 6000 rpm; flow ∝ rpm.
+// The box restricts the flow; FLOW_EFFICIENCY is a first guess, refined once measured.
+export const FAN = {
+  fan1: { count: 1, m3h: 10, rpm: 6000 },
+  fan2: { count: 3, m3h: 100, rpm: 1800 },
+  efficiency: 0.45,
+};
+export function airflow(r) {
+  const one = (f, rpm, pct) => {
+    let x = rpm > 0 ? rpm / f.rpm : (pct || 0) / 100;
+    return Math.max(0, Math.min(1.3, x)) * f.m3h * f.count * FAN.efficiency;
+  };
+  return one(FAN.fan1, r.rpm1, r.fan1) + one(FAN.fan2, r.rpm2, r.fan2);
+}
+
+// Water carried out of the box, g/h: extracted air minus what came in through the vents.
+export function waterRate(r) {
+  const ai = absHum(r.t_avg, r.h_avg), ao = absHum(r.t_out, r.h_out);
+  if (ai == null || ao == null) return null;
+  return Math.max(0, ai - ao) * airflow(r);
+}
+
+// Integrate water removed (grams) over a reading series sorted by ts.
+export function waterRemoved(rows, maxGap = 600) {
+  let g = 0;
+  for (let i = 1; i < rows.length; i++) {
+    const dt = rows[i].ts - rows[i - 1].ts;
+    if (dt <= 0 || dt > maxGap) continue;
+    const w = waterRate(rows[i]);
+    if (w != null) g += (w * dt) / 3600;
+  }
+  return g;
+}
+
+// Spread inside the box: max - min of the three inside positions.
+export function spread(r, k) {
+  const v = [r[`${k}_front`], r[`${k}_mid`], r[`${k}_back`]].filter((x) => x != null);
+  return v.length < 2 ? null : Math.max(...v) - Math.min(...v);
+}
+
+// Share of time a value sat inside [lo, hi].
+export function inBand(rows, key, loKey, hiKey) {
+  let n = 0, ok = 0;
+  for (const r of rows) {
+    if (r[key] == null || r[loKey] == null || r[hiKey] == null || !r.drying) continue;
+    n++;
+    if (r[key] >= r[loKey] - 0.5 && r[key] <= r[hiKey] + 0.5) ok++;
+  }
+  return n ? ok / n : null;
+}
