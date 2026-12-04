@@ -159,7 +159,9 @@ i2c_device:
 
 http_request:
   verify_ssl: true
-  timeout: 60s
+  timeout: 180s
+  # keep the task watchdog from rebooting the box during a slow transfer
+  watchdog_timeout: 200s
 
 ota:
   - platform: http_request
