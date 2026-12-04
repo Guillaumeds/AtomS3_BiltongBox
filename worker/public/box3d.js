@@ -259,8 +259,12 @@ export function createBox(canvas, opts = {}) {
     const g = new THREE.Group(), inset = 0.012, r = 0.03;
     const bottom = rrLoop(w - 2 * inset, d - 2 * inset, r - inset * 0.6, 0), top = rrLoop(w, d, r, h);
     // floor
-    const fs = new THREE.Shape(bottom.map((p) => new THREE.Vector2(p.x, -p.z)));
-    const floorG = new THREE.ShapeGeometry(fs, 1); floorG.rotateX(-Math.PI / 2);
+    // triangle fan from the centre: no gaps (the triangulated shape left holes the field showed through)
+    const fp = [0, 0, 0], fi = [];
+    bottom.forEach((p) => fp.push(p.x, 0, p.z));
+    for (let i = 0; i < bottom.length; i++) fi.push(0, 1 + (i + 1) % bottom.length, 1 + i);
+    const floorG = new THREE.BufferGeometry(); floorG.setAttribute('position', new THREE.Float32BufferAttribute(fp, 3)); floorG.setIndex(fi); floorG.computeVertexNormals();
+    if (floorG.attributes.normal.getY(0) < 0) { fi.reverse(); floorG.setIndex(fi); floorG.computeVertexNormals(); }
     g.add(new THREE.Mesh(floorG, trayMat));
     // sloped wall: a band between the two outlines, with a soft fillet ring at the bottom
     const rings = [bottom, rrLoop(w - 2 * inset + 0.004, d - 2 * inset + 0.004, r - inset * 0.5, 0.003), top];
@@ -401,14 +405,14 @@ export function createBox(canvas, opts = {}) {
   const volMax = new THREE.Vector3(GEO.x1 - 0.003, GEO.y1 - 0.003, GEO.z1 - 0.003);
   const volUniforms = {
     uTex: { value: null }, uMin: { value: volMin }, uMax: { value: volMax }, uMode: { value: 0 },
-    uTime: { value: 0 }, uScan: { value: 0.5 }, uDensity: { value: 1 },
+    uTime: { value: 0 }, uScan: { value: 0.5 }, uDensity: { value: 1 }, uTrayTop: { value: GEO.trayY + 0.026 },
   };
   const volMat = new THREE.ShaderMaterial({
     uniforms: volUniforms, transparent: true, depthWrite: false, side: THREE.BackSide,
     vertexShader: 'varying vec3 vW; void main(){ vec4 w=modelMatrix*vec4(position,1.); vW=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }',
     fragmentShader: `
       precision highp sampler3D;
-      uniform sampler3D uTex; uniform vec3 uMin, uMax; uniform float uMode, uTime, uScan, uDensity; varying vec3 vW;
+      uniform sampler3D uTex; uniform vec3 uMin, uMax; uniform float uMode, uTime, uScan, uDensity, uTrayTop; varying vec3 vW;
       ${RAMP_GLSL}
       void main(){
         vec3 ro = cameraPosition, rd = normalize(vW - cameraPosition);
@@ -422,6 +426,7 @@ export function createBox(canvas, opts = {}) {
         float jitter = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898,78.233))) * 43758.5453);
         for (int i = 0; i < STEPS; i++) {
           vec3 p = ro + rd * (tn + (float(i) + jitter) * dt);
+          if (p.y < uTrayTop) continue;   // the trays (whole-tray heat source) and the air under them: not drawn
           vec3 uvw = (p - uMin) / (uMax - uMin);
           float v = texture(uTex, uvw).r;
           vec3 col = uMode < .5 ? rampRH(v) : rampT(v);
