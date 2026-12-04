@@ -1,7 +1,10 @@
 # Control plan: hold target humidity, lowest temperature, most even box
 
-Settings the user gives: **day RH target, night RH target, maximum temperature, fan 1 minimum, fan 2 minimum.**
-No temperature targets. Fans never go below their minimums.
+Settings the user gives on the website (new session): **day RH target, night RH target, maximum temperature,
+heater maximum (default 90 %), fan 1 minimum, fan 2 minimum.** No temperature targets. Both fans always run, never
+below their minimums. First run: 60 % day, 50 % night.
+
+Implemented: firmware `control_step` (plan=2 branch), Worker `planAt`/`planLine` (mode `rh`), migration 0002.
 
 Research behind this: `research_notes/Humidity control full papers/` (five notes; each lists the documents read in
 full). Tags: [S] = from a document read in full, [C] = our own calculation (code in `cabinet_physics_code/`),
@@ -51,8 +54,9 @@ fans up while the temperature comes down), made continuous.
 - Heater power is time-proportioned on the relay: **6 min period**, on and off times ≥ 30 s (≤ 240 switches/day; relay
   life is discussed in research_notes/Heat and airflow humidity model/heater_relay.md).
 - Anti-windup by back-calculation [S Åström & Murray]. Hard cut at max temperature (min-selector, takes priority).
-- Feedforward from ambient: start duty = P_req from the heat/moisture balance with the last drying-rate estimate,
-  × 0.8 [S Skogestad: feedforward only helps if the gain is within 2×].
+- Feedforward from ambient (P_req from the heat/moisture balance × 0.8) is **left out of run 1**: the integral term
+  carries the load, and the run's data will give the gain to build it [S Skogestad: feedforward with a gain off by more
+  than 2× is worse than none].
 
 **Loop 2, fans ← heater duty (slow, every 15 min).**
 - Target: heater duty about **60 %** (headroom for night cooling and disturbances).

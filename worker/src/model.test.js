@@ -56,3 +56,13 @@ test('time in band', () => {
   const rows = [{ t_avg: 19, t_min: 18, t_max: 20, drying: 1 }, { t_avg: 25, t_min: 18, t_max: 20, drying: 1 }];
   assert.equal(inBand(rows, 't_avg', 't_min', 't_max'), 0.5);
 });
+
+test('humidity-only session: plan carries the RH target, limits and fan minimums', async () => {
+  const { planAt, planLine } = await import('./model.js');
+  const s = { id: 7, mode: 'rh', start_ts: 1_800_000_000, days: 6, tz: 'UTC', day_from: '07:00', night_from: '19:00',
+    day: { h: 60 }, night: { h: 50 }, h_band: 3, t_cap: 30, heat_max: 90, fan1_min: 20, fan2_min: 25 };
+  const noon = 1_800_000_000 - (1_800_000_000 % 86400) + 86400 + 12 * 3600, night = noon + 10 * 3600;
+  const pd = planAt(s, noon), pn = planAt(s, night);
+  assert.equal(pd.h_target, 60); assert.equal(pn.h_target, 50);
+  assert.equal(planLine(pd), 'plan=2 dry=1 h=60.0 t_cap=30.0 f1=20.0 f2=25.0 heat=90.0');
+});

@@ -307,6 +307,84 @@ globals:
     type: uint32_t
     restore_value: false
     initial_value: "0"
+  # ---- humidity controller (docs/control-plan.md). Settings come from the session plan (plan=2)
+  #      and are kept through a restart, so the box carries on without Wi-Fi. ----
+  - id: rh_mode             # session asks for humidity-only control
+    type: bool
+    restore_value: true
+    initial_value: "false"
+  - id: rh_target           # RH target from the session (day or night), %
+    type: float
+    restore_value: true
+    initial_value: "60"
+  - id: t_cap_v             # maximum inside temperature, °C
+    type: float
+    restore_value: true
+    initial_value: "30"
+  - id: heat_cap            # heater duty cap, %
+    type: float
+    restore_value: true
+    initial_value: "90"
+  - id: f1_min_v            # fan minimums, %
+    type: float
+    restore_value: true
+    initial_value: "20"
+  - id: f2_min_v
+    type: float
+    restore_value: true
+    initial_value: "20"
+  - id: h_ramp              # RH target in force: follows rh_target at <= 5 %/h
+    type: float
+    restore_value: false
+    initial_value: "NAN"
+  - id: pi_i                # PI integral (heater %)
+    type: float
+    restore_value: false
+    initial_value: "0"
+  - id: tp_start            # start of the current 6 min heater period (millis)
+    type: uint32_t
+    restore_value: false
+    initial_value: "0"
+  - id: tp_duty             # heater duty for the current period, %
+    type: float
+    restore_value: false
+    initial_value: "0"
+  - id: l2_sum              # slow fan loop: heater demand summed over 15 min
+    type: float
+    restore_value: false
+    initial_value: "0"
+  - id: l2_n
+    type: int
+    restore_value: false
+    initial_value: "0"
+  - id: l2_at
+    type: uint32_t
+    restore_value: false
+    initial_value: "0"
+  - id: f2_set              # fan 2 level chosen by the slow loop, %
+    type: float
+    restore_value: false
+    initial_value: "20"
+  - id: rh_active           # controller initialised since it was last switched on
+    type: bool
+    restore_value: false
+    initial_value: "false"
+  - id: rh_start            # millis() when the controller started (fan 1 trial clock)
+    type: uint32_t
+    restore_value: false
+    initial_value: "0"
+  - id: f1_trial_on
+    type: bool
+    restore_value: false
+    initial_value: "false"
+  - id: ctrl_code           # 0 ok, 1 humid ambient, 2 dry ambient, 3 max temperature, 4 no sensors
+    type: int
+    restore_value: false
+    initial_value: "0"
+  - id: relay_count         # heater relay switch-ons since boot
+    type: uint32_t
+    restore_value: false
+    initial_value: "0"
 
 switch:
   # Relay 1 = heater PSU mains, switched only by the drying control (see header). 30 s lockout after OFF (stops chatter; see docs/control-plan.md §3).
@@ -324,6 +402,7 @@ switch:
                      (unsigned) ((30000 - since) / 1000));
             return;
           }
+          if (!(id(relay_bits) & 0x01)) id(relay_count)++;
           id(relay_bits) |= 0x01;
           id(relay_write_ok) = id(relay_unit).write_byte(0x11, id(relay_bits));
     turn_off_action:
@@ -1167,6 +1246,87 @@ script:
 
 
           bool on = id(drying).state;
+
+          // ===== Humidity controller (docs/control-plan.md §2) =====
+          // Loop 1 (every 5 s): PI on inside RH -> heater duty, time-proportioned over 6 min on relay 1.
+          // Loop 2 (every 15 min): fan 2 follows the heater's headroom: room to spare -> more air
+          //   (lower temperature, more even box); short of heat -> less air. Never below the minimums.
+          // Fan 1: at its minimum, except a 90 min block at 100 % every 6 h (split trial for the analysis).
+          if (on && id(rh_mode) && !id(manual)) {
+            const uint32_t P = 360000, MIN_SW = 30000;
+            uint32_t nowms = millis();
+            static uint32_t last_ms = 0;   // real time step (the script also runs when a setting changes)
+            float dt = last_ms ? std::min(10.0f, (nowms - last_ms) / 1000.0f) : 5.0f;
+            last_ms = nowms;
+            float hmaxd = id(heat_cap), f1min = std::max(12.0f, id(f1_min_v)), f2min = std::max(17.0f, id(f2_min_v));
+            if (!id(rh_active)) {
+              id(rh_active) = true; id(rh_start) = nowms; id(pi_i) = 0; id(tp_start) = 0;
+              id(l2_sum) = 0; id(l2_n) = 0; id(l2_at) = nowms; id(f2_set) = f2min;
+              id(h_ramp) = std::isnan(h) ? id(rh_target) : h;   // start from where the box is
+            }
+            // target ramp, <= 5 %RH per hour
+            float hs = id(rh_target), stp = 5.0f / 3600.0f * dt;
+            if (std::isnan(id(h_ramp))) id(h_ramp) = hs;
+            id(h_ramp) = id(h_ramp) < hs ? std::min(hs, id(h_ramp) + stp) : std::max(hs, id(h_ramp) - stp);
+            float hr = id(h_ramp);
+            int code = 0;
+            float u = 0, e = NAN;
+            if (std::isnan(h) || std::isnan(t)) { code = 4; id(pi_i) = 0; }
+            else {
+              e = h - hr;                                     // > 0: too humid -> more heat
+              const float Kc = 6.0f, Ti = 300.0f, Tt = 300.0f;  // SIMC from k ~ -0.15 %RH/W, tau ~ 5 min
+              float v = Kc * e + id(pi_i);
+              u = std::min(std::max(v, 0.0f), hmaxd);
+              if (t > id(t_cap_v)) { u = 0; code = 3; }
+              id(pi_i) += Kc * e * dt / Ti + (u - v) * dt / Tt;  // back-calculation anti-windup
+            }
+            // time-proportioned heater: duty fixed per 6 min period, on/off pieces >= 30 s
+            if (id(tp_start) == 0 || nowms - id(tp_start) >= P) { id(tp_start) = nowms; id(tp_duty) = u; }
+            uint32_t on_ms = (uint32_t) (id(tp_duty) / 100.0f * P);
+            if (on_ms < MIN_SW) on_ms = 0;
+            if (on_ms > P - MIN_SW) on_ms = P;
+            bool want_h = (nowms - id(tp_start)) < on_ms && code != 3 && code != 4;
+            // loop 2
+            if (dt > 0.5f) { id(l2_sum) += u; id(l2_n)++; }
+            if (nowms - id(l2_at) >= 900000UL) {
+              float avg = id(l2_n) ? id(l2_sum) / id(l2_n) : 0, f2 = id(f2_set);
+              if (code == 4) { /* no readings: hold */ }
+              else if (code == 3) f2 += 5;                                   // too hot: more ambient air
+              else if (e < -3 && avg < 5) f2 -= 5;                           // too dry: less dilution
+              else if (avg > 0.89f * hmaxd) f2 -= 5;                         // heater short of headroom
+              else if (avg < 0.5f * hmaxd && fabsf(e) < 3) f2 += 5;         // heat to spare: more air
+              id(f2_set) = std::min(100.0f, std::max(f2min, f2));
+              id(l2_sum) = 0; id(l2_n) = 0; id(l2_at) = nowms;
+            }
+            if (id(f2_set) < f2min) id(f2_set) = f2min;
+            if (code == 0 && !std::isnan(e)) {
+              if (u >= hmaxd - 0.5f && id(f2_set) <= f2min + 0.1f && e > 3) code = 1;
+              else if (u < 0.5f && id(f2_set) <= f2min + 0.1f && e < -3) code = 2;
+            }
+            id(ctrl_code) = code;
+            uint32_t cyc = (nowms - id(rh_start)) % 21600000UL;
+            id(f1_trial_on) = cyc >= 16200000UL;
+            int sp1 = id(f1_trial_on) ? 100 : (int) lroundf(f1min), sp2 = (int) lroundf(id(f2_set));
+            // apply
+            bool heat = id(relay_bits) & 0x01;
+            if (want_h && !heat) id(relay1).turn_on();
+            else if (!want_h && heat) id(relay1).turn_off();
+            id(humid) = false;
+            if (!id(fan_ch1).state || id(fan_ch1).speed != sp1) { auto c = id(fan_ch1).turn_on(); c.set_speed(sp1); c.perform(); }
+            if (!id(fan_ch2).state || id(fan_ch2).speed != sp2) { auto c = id(fan_ch2).turn_on(); c.set_speed(sp2); c.perform(); }
+            static const char *CODES[] = {"", "humid outside air: heater at its limit", "dry outside air: below target with heater off",
+                                          "max temperature reached: heater off", "no inside reading: heater off"};
+            char b[160];
+            snprintf(b, sizeof b, "Humidity control: target %.1f %%, heater %.0f %%, fan 2 %d %%%s%s%s%s", hr, id(tp_duty), sp2,
+                     id(f1_trial_on) ? ", fan 1 trial" : "", code ? " · " : "", CODES[code],
+                     (want_h || heat) && !id(relay_seen) ? " · relay unit not answering" : "");
+            std::string msg = b;
+            if (id(control_status).state != msg) id(control_status).publish_state(msg);
+            return;
+          }
+          id(rh_active) = false;
+          id(tp_duty) = (id(relay_bits) & 0x01) ? 100 : 0;
+
           float tmin = id(t_min).state, tmax = id(t_max).state;
           float hmin = id(h_min).state, hmax = id(h_max).state;
           std::string msg;
@@ -1267,6 +1427,12 @@ script:
                   if (!std::isnan(id(rpm_ch1).state)) root["rpm1"] = id(rpm_ch1).state;
                   if (!std::isnan(id(rpm_ch2).state)) root["rpm2"] = id(rpm_ch2).state;
                   root["heater"] = (id(relay_bits) & 0x01) ? 1 : 0;
+                  bool rh_on = id(rh_mode) && id(drying).state && !id(manual);
+                  root["rh_mode"] = rh_on ? 1 : 0;
+                  if (rh_on && !std::isnan(id(h_ramp))) root["h_target"] = id(h_ramp);
+                  root["duty"] = id(tp_duty);
+                  root["relays"] = id(relay_count);
+                  if (rh_on) { root["f2_set"] = id(f2_set); root["f1_trial"] = id(f1_trial_on) ? 1 : 0; root["ctrl"] = id(ctrl_code); }
                   root["humid"] = id(humid) ? 1 : 0;
                   root["drying"] = id(drying).state ? 1 : 0;
                   root["manual"] = id(manual) ? 1 : 0;
@@ -1286,6 +1452,26 @@ script:
                           return;
                         }
                         int plan = 0, dry = 0;
+                        sscanf(body.c_str(), "plan=%d", &plan);
+                        if (plan == 2) {   // humidity-only session
+                          if (id(manual)) return;
+                          float hh = NAN, tc = NAN, a1 = NAN, a2 = NAN, hm = NAN;
+                          int n2 = sscanf(body.c_str(), "plan=2 dry=%d h=%f t_cap=%f f1=%f f2=%f heat=%f", &dry, &hh, &tc, &a1, &a2, &hm);
+                          if (n2 >= 1 && dry == 0) {
+                            if (id(drying).state) { ESP_LOGI("cloud", "Session ended: Drying off"); id(drying).turn_off(); }
+                            return;
+                          }
+                          if (n2 < 6 || !(hh > 5 && hh < 95) || !(tc > 5 && tc < 46)) return;
+                          auto g = [](float &dst, float v) { if (std::isnan(dst) || fabsf(dst - v) > 0.05f) dst = v; };
+                          g(id(rh_target), hh); g(id(t_cap_v), tc);
+                          g(id(f1_min_v), std::min(100.0f, std::max(12.0f, a1)));
+                          g(id(f2_min_v), std::min(100.0f, std::max(17.0f, a2)));
+                          g(id(heat_cap), std::min(100.0f, std::max(0.0f, hm)));
+                          id(rh_mode) = true;
+                          if (!id(drying).state) { ESP_LOGI("cloud", "Session running: Drying on (humidity control)"); id(drying).turn_on(); }
+                          return;
+                        }
+                        if (plan == 1 && !id(manual)) id(rh_mode) = false;
                         float a = NAN, b = NAN, c = NAN, d = NAN;
                         int n = sscanf(body.c_str(), "plan=%d dry=%d t_min=%f t_max=%f h_min=%f h_max=%f", &plan, &dry, &a, &b, &c, &d);
                         if (n < 1 || plan == 0 || id(manual)) return;

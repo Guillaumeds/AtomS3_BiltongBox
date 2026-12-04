@@ -29,7 +29,7 @@ const str = (x, max = 20000) => (typeof x === 'string' ? x.slice(0, max) : null)
 // ---------- sessions ----------
 const SESSION_FIELDS = ['name', 'start_ts', 'days', 'tz', 'day_from', 'night_from', 'day_t_lo', 'day_t_hi', 'day_h',
   'night_t_lo', 'night_t_hi', 'night_h', 'h_band', 'meat', 'cut', 'weight_start_g', 'weight_end_g', 'recipe', 'notes',
-  'rating', 'status'];
+  'rating', 'status', 'mode', 't_cap', 'heat_max', 'fan1_min', 'fan2_min'];
 
 function toSession(row) {
   if (!row) return null;
@@ -54,6 +54,16 @@ function cleanSession(b, partial) {
   for (const k of ['day_t_lo', 'day_t_hi', 'night_t_lo', 'night_t_hi']) n(k, 0, 60);
   for (const k of ['day_h', 'night_h']) n(k, 5, 95);
   n('weight_start_g', 0, 1e6); n('weight_end_g', 0, 1e6); n('rating', 0, 5);
+  n('t_cap', 5, 45); n('heat_max', 10, 100); n('fan1_min', 12, 100); n('fan2_min', 17, 100);
+  if (b.mode !== undefined) {
+    if (!['band', 'rh'].includes(b.mode)) throw new Error('bad mode');
+    o.mode = b.mode;
+  }
+  if (o.mode === 'rh' && !partial) {
+    // temperature bands are not used: keep the NOT NULL columns filled with the limits
+    o.t_cap ??= 30; o.heat_max ??= 90; o.fan1_min ??= 20; o.fan2_min ??= 20;
+    o.day_t_lo = o.night_t_lo = 0; o.day_t_hi = o.night_t_hi = o.t_cap;
+  }
   if (b.status !== undefined) {
     if (!['planned', 'active', 'done', 'cancelled'].includes(b.status)) throw new Error('bad status');
     o.status = b.status;
@@ -91,9 +101,11 @@ async function advanceStatuses(db, t) {
 
 // ---------- readings ----------
 const READING_KEYS = ['t_front', 'h_front', 't_mid', 'h_mid', 't_back', 'h_back', 't_out', 'h_out', 't_avg', 'h_avg',
-  'fan1', 'fan2', 'rpm1', 'rpm2', 'heater', 'humid', 'drying', 'manual', 't_min', 't_max', 'h_min', 'h_max', 'rssi', 'uptime_s'];
-const RANGES = { t: [-40, 90], h: [0, 100], fan: [0, 100], rpm: [0, 20000], flag: [0, 1], rssi: [-120, 0], uptime_s: [0, 1e10] };
-const rangeOf = (k) => (k.startsWith('t_') ? RANGES.t : k.startsWith('h_') ? RANGES.h : k.startsWith('fan') ? RANGES.fan
+  'fan1', 'fan2', 'rpm1', 'rpm2', 'heater', 'humid', 'drying', 'manual', 't_min', 't_max', 'h_min', 'h_max', 'rssi', 'uptime_s',
+  'rh_mode', 'h_target', 'duty', 'relays', 'f2_set', 'f1_trial', 'ctrl'];
+const RANGES = { t: [-40, 90], h: [0, 100], fan: [0, 100], rpm: [0, 20000], flag: [0, 1], rssi: [-120, 0], uptime_s: [0, 1e10],
+  duty: [0, 100], relays: [0, 1e9], f2_set: [0, 100], ctrl: [0, 9] };
+const rangeOf = (k) => (RANGES[k] ? RANGES[k] : k.startsWith('t_') ? RANGES.t : k.startsWith('h_') ? RANGES.h : k.startsWith('fan') ? RANGES.fan
   : k.startsWith('rpm') ? RANGES.rpm : RANGES[k] || RANGES.flag);
 
 function derive(r) {

@@ -130,9 +130,7 @@
       <form class="card sec hidden" id="new-form" autocomplete="off">
         <h2>Plan a drying session</h2>
         <div class="row" style="margin-bottom:14px"><span class="muted small">Presets:</span>
-          <button type="button" class="chip" data-preset="classic">Classic · 6 days</button>
-          <button type="button" class="chip" data-preset="fast">Warm & quick · 3 days</button>
-          <button type="button" class="chip" data-preset="slow">Cold & slow · 9 days</button>
+          <button type="button" class="chip" data-preset="first">First run · 6 days · 60 / 50 %</button>
         </div>
         <div class="grid g3">
           <label>Name<input name="name" required placeholder="Silverside, peri-peri"></label>
@@ -144,23 +142,23 @@
         </div>
         <div class="grid g2 sec">
           <div class="phase day"><div class="ttl">☀ DAY · FROM <input name="day_from" type="time" value="07:00" style="width:auto;display:inline;padding:4px 8px"></div>
-            <div class="grid g3">
-              <label>Min °C<input name="day_t_lo" type="number" step="0.5" value="18"></label>
-              <label>Max °C<input name="day_t_hi" type="number" step="0.5" value="20"></label>
-              <label>Target %RH<input name="day_h" type="number" step="1" value="40"></label>
-            </div></div>
+            <label>Target humidity %RH<input name="day_h" type="number" step="1" min="5" max="95" value="60" required></label></div>
           <div class="phase night"><div class="ttl">☾ NIGHT · FROM <input name="night_from" type="time" value="19:00" style="width:auto;display:inline;padding:4px 8px"></div>
-            <div class="grid g3">
-              <label>Min °C<input name="night_t_lo" type="number" step="0.5" value="10"></label>
-              <label>Max °C<input name="night_t_hi" type="number" step="0.5" value="12"></label>
-              <label>Target %RH<input name="night_h" type="number" step="1" value="60"></label>
-            </div></div>
+            <label>Target humidity %RH<input name="night_h" type="number" step="1" min="5" max="95" value="50" required></label></div>
+        </div>
+        <div class="grid g4 sec">
+          <label>Max temperature °C<input name="t_cap" type="number" step="0.5" min="5" max="45" value="30" required></label>
+          <label>Heater max %<input name="heat_max" type="number" step="1" min="10" max="100" value="90" required></label>
+          <label>Fan 1 minimum %<input name="fan1_min" type="number" step="1" min="12" max="100" value="20" required></label>
+          <label>Fan 2 minimum %<input name="fan2_min" type="number" step="1" min="17" max="100" value="20" required></label>
         </div>
         <div class="grid g3 sec">
-          <label>Humidity band ± %<input name="h_band" type="number" step="0.5" value="3"></label>
+          <label>Chart band ± %RH<input name="h_band" type="number" step="0.5" value="3"></label>
           <label style="grid-column: span 2">Recipe · spice · vinegar<input name="recipe" placeholder="Coarse coriander, black pepper, rock salt, brown vinegar dip 30 min"></label>
         </div>
-        <p class="muted small">The box heats when below the min, stops above the max. Above target + band it runs both fans hard (humid mode), below target − band it drops back. It can only cool down to the outside temperature.</p>
+        <p class="muted small">You set only humidity. The box heats just enough to hold it, then keeps raising the airflow while the heater has room to spare:
+          that finds the lowest temperature and the most even box. All fans always run at least at their minimum. Every 6 h fan 1 runs at 100 % for 90 min
+          to measure its effect. Day/night changes are ramped at 5 %RH per hour. The box can't add moisture: if the room air is too dry it says so.</p>
         <div class="row"><button class="btn">Schedule session</button><button type="button" class="btn ghost" id="new-cancel">Cancel</button><span class="err" id="new-err"></span></div>
       </form>
       <div class="slist sec" id="slist"></div>

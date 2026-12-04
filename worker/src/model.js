@@ -36,6 +36,16 @@ export function planAt(session, ts) {
   const phase = phaseAt(session, ts);
   const p = session[phase];
   const band = session.h_band ?? 3;
+  const progress = (ts - session.start_ts) / (end - session.start_ts);
+  if (session.mode === 'rh') {
+    // Humidity only: the box chooses temperature and airflow (docs/control-plan.md).
+    return {
+      drying: true, mode: 'rh', phase, session_id: session.id, progress,
+      h_target: p.h, h_min: Math.max(0, p.h - band), h_max: Math.min(100, p.h + band),
+      t_cap: session.t_cap ?? 30, heat_max: session.heat_max ?? 90,
+      fan1_min: session.fan1_min ?? 20, fan2_min: session.fan2_min ?? 20,
+    };
+  }
   return {
     drying: true, phase, session_id: session.id,
     t_min: p.t_lo, t_max: p.t_hi,
@@ -49,6 +59,8 @@ export function planLine(plan) {
   if (!plan) return 'plan=0';
   if (!plan.drying) return 'plan=1 dry=0';
   const f = (x) => Number(x).toFixed(1);
+  if (plan.mode === 'rh')
+    return `plan=2 dry=1 h=${f(plan.h_target)} t_cap=${f(plan.t_cap)} f1=${f(plan.fan1_min)} f2=${f(plan.fan2_min)} heat=${f(plan.heat_max)}`;
   return `plan=1 dry=1 t_min=${f(plan.t_min)} t_max=${f(plan.t_max)} h_min=${f(plan.h_min)} h_max=${f(plan.h_max)}`;
 }
 

@@ -199,7 +199,10 @@ function applyLive(L) {
   $('#h-h').innerHTML = `${f1(r.h_avg, 0)}<small> %RH</small>`;
   const phase = plan?.phase;
   $('#h-kicker').textContent = s && plan?.drying ? `${s.name.toUpperCase()} · ${phase === 'day' ? '☀ DAY' : '☾ NIGHT'}` : 'CHAMBER CLIMATE';
-  $('#h-sub').innerHTML = r.drying
+  const CTRL = ['', 'humid outside air: heater at its limit', 'dry outside air: below target with the heater off', 'max temperature: heater off', 'no inside reading'];
+  $('#h-sub').innerHTML = r.drying && r.rh_mode
+    ? `Holding <b>${f1(r.h_target, 1)} %RH</b> · heater <b>${f1(r.duty, 0)} %</b> · fan 2 <b>${f1(r.f2_set, 0)} %</b>${r.f1_trial ? ' · fan 1 trial' : ''}.<br>Ambient ${f1(r.t_out)} °C · ${f1(r.h_out, 0)} %.${r.ctrl ? ` <span style="color:var(--heat)">${CTRL[r.ctrl] || ''}</span>` : ''}`
+    : r.drying
     ? `Holding <b>${f1(r.t_min, 1)}–${f1(r.t_max, 1)} °C</b>, humidity <b>${f1(r.h_min, 0)}–${f1(r.h_max, 0)} %</b>.<br>Ambient ${f1(r.t_out)} °C · ${f1(r.h_out, 0)} %. ${r.humid ? '<span style="color:var(--water)">Humid mode: extracting hard.</span>' : ''}`
     : `Drying is off. Fan 1 keeps the air moving.<br>Ambient ${f1(r.t_out)} °C · ${f1(r.h_out, 0)} %.`;
   // progress ring
@@ -280,9 +283,7 @@ $('#range').addEventListener('click', (e) => { const b = e.target.closest('butto
 
 // ---------- sessions ----------
 const PRESETS = {
-  classic: { days: 6, day_from: '07:00', night_from: '19:00', day_t_lo: 18, day_t_hi: 20, day_h: 40, night_t_lo: 10, night_t_hi: 12, night_h: 60, h_band: 3 },
-  fast: { days: 3, day_from: '07:00', night_from: '21:00', day_t_lo: 24, day_t_hi: 27, day_h: 35, night_t_lo: 20, night_t_hi: 23, night_h: 45, h_band: 3 },
-  slow: { days: 9, day_from: '08:00', night_from: '18:00', day_t_lo: 14, day_t_hi: 16, day_h: 55, night_t_lo: 8, night_t_hi: 10, night_h: 65, h_band: 3 },
+  first: { days: 6, day_from: '07:00', night_from: '19:00', day_h: 60, night_h: 50, t_cap: 30, heat_max: 90, fan1_min: 20, fan2_min: 20, h_band: 3 },
 };
 const form = $('#new-form');
 $('#new-btn').onclick = () => {
@@ -297,8 +298,8 @@ form.onsubmit = async (e) => {
   e.preventDefault(); $('#new-err').textContent = '';
   const fd = Object.fromEntries(new FormData(form));
   const body = { name: fd.name, meat: fd.meat || null, cut: fd.cut || null, recipe: fd.recipe || null, tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
-    start_ts: Math.floor(new Date(fd.start).getTime() / 1000), day_from: fd.day_from, night_from: fd.night_from };
-  for (const k of ['days', 'day_t_lo', 'day_t_hi', 'day_h', 'night_t_lo', 'night_t_hi', 'night_h', 'h_band', 'weight_start_g']) if (fd[k] !== '') body[k] = Number(fd[k]);
+    start_ts: Math.floor(new Date(fd.start).getTime() / 1000), day_from: fd.day_from, night_from: fd.night_from, mode: 'rh' };
+  for (const k of ['days', 'day_h', 'night_h', 't_cap', 'heat_max', 'fan1_min', 'fan2_min', 'h_band', 'weight_start_g']) if (fd[k] !== '') body[k] = Number(fd[k]);
   try { const r = await api('/api/sessions', { method: 'POST', json: body }); form.reset(); form.classList.add('hidden'); location.hash = `#/session/${r.id}`; }
   catch (err) { $('#new-err').textContent = err.message; }
 };
@@ -315,7 +316,8 @@ async function showSessions() {
           <h3 style="margin-top:10px">${esc(s.name)}</h3>
           <div class="muted small">${esc([s.meat, s.cut].filter(Boolean).join(' · '))}</div>
           <div class="muted small num" style="margin-top:6px">${fmtDate(s.start_ts)} → ${fmtDate(s.end_ts)}</div>
-          <div class="small num" style="margin-top:8px"><span style="color:var(--heat)">☀ ${s.day_t_lo}–${s.day_t_hi}° · ${s.day_h}%</span> &nbsp; <span style="color:var(--water)">☾ ${s.night_t_lo}–${s.night_t_hi}° · ${s.night_h}%</span></div>
+          <div class="small num" style="margin-top:8px">${s.mode === 'rh' ? `<span style="color:var(--heat)">☀ ${s.day_h}%</span> &nbsp; <span style="color:var(--water)">☾ ${s.night_h}%</span> &nbsp; <span class="muted">≤ ${s.t_cap}°</span>`
+  : `<span style="color:var(--heat)">☀ ${s.day_t_lo}–${s.day_t_hi}° · ${s.day_h}%</span> &nbsp; <span style="color:var(--water)">☾ ${s.night_t_lo}–${s.night_t_hi}° · ${s.night_h}%</span>`}</div>
           ${s.weight_start_g && s.weight_end_g ? `<div class="small" style="margin-top:6px">Yield <b class="num">${Math.round((s.weight_end_g / s.weight_start_g) * 100)}%</b></div>` : ''}
         </div></a>`).join('')
       : '<div class="card empty" style="grid-column:1/-1"><b>No sessions yet</b>Unlock with the admin token (🔒, top right) and plan your first batch.</div>';
@@ -357,9 +359,10 @@ async function showSession(id) {
       <h2>Schedule</h2>
       ${scheduleBar(s)}
       <div class="grid g2" style="margin-top:12px">
-        <div class="phase day"><div class="ttl">☀ DAY FROM ${esc(s.day_from)}</div><div class="num">${s.day_t_lo}–${s.day_t_hi} °C · ${s.day_h} % ± ${s.h_band}</div></div>
-        <div class="phase night"><div class="ttl">☾ NIGHT FROM ${esc(s.night_from)}</div><div class="num">${s.night_t_lo}–${s.night_t_hi} °C · ${s.night_h} % ± ${s.h_band}</div></div>
+        <div class="phase day"><div class="ttl">☀ DAY FROM ${esc(s.day_from)}</div><div class="num">${s.mode === 'rh' ? `${s.day_h} %RH` : `${s.day_t_lo}–${s.day_t_hi} °C · ${s.day_h} % ± ${s.h_band}`}</div></div>
+        <div class="phase night"><div class="ttl">☾ NIGHT FROM ${esc(s.night_from)}</div><div class="num">${s.mode === 'rh' ? `${s.night_h} %RH` : `${s.night_t_lo}–${s.night_t_hi} °C · ${s.night_h} % ± ${s.h_band}`}</div></div>
       </div>
+      ${s.mode === 'rh' ? `<div class="muted small num" style="margin-top:10px">Humidity control · max ${s.t_cap} °C · heater ≤ ${s.heat_max} % · fan minimums ${s.fan1_min} % / ${s.fan2_min} %</div>` : ''}
     </div>
     <div class="grid g4 sec">
       <div class="card tile"><div class="k">Water removed (est.)</div><div class="v num">${st.water_g == null ? '–' : Math.round(st.water_g)}<small> g</small></div><div class="s">${lossG ? `weighed loss ${Math.round(lossG)} g` : 'from airflow × humidity difference'}</div></div>
