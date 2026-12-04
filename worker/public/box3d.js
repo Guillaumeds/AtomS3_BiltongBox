@@ -37,25 +37,6 @@ const TOP_FANS = [new THREE.Vector3(-0.12, topY, 0.06), new THREE.Vector3(0.12, 
 const BACK_FAN = new THREE.Vector3(0, (GEO.plenum.y0 + GEO.plenum.y1) / 2, -D / 2);
 
 // ---------- textures ----------
-function woodTexture(base = [196, 118, 46], seed = 1, w = 512, h = 1024) {
-  const c = document.createElement('canvas'); c.width = w; c.height = h;
-  const g = c.getContext('2d');
-  let s = seed; const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
-  const img = g.createImageData(w, h);
-  const waves = Array.from({ length: 6 }, () => [rnd() * 0.02 + 0.004, rnd() * 6.28, rnd() * 30 + 8]);
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    let u = x / w * 70;
-    for (const [f, p, a] of waves) u += Math.sin(y * f + p) * a / 40;
-    const ring = Math.pow(0.5 + 0.5 * Math.sin(u * 3.1 + Math.sin(y * 0.01) * 2), 6);
-    const fine = (Math.sin(x * 1.7 + y * 0.05) * 0.5 + 0.5) * 0.06;
-    const k = 1 - ring * 0.14 - fine * 0.6 + (rnd() - 0.5) * 0.035;
-    const i = (y * w + x) * 4;
-    img.data[i] = base[0] * k; img.data[i + 1] = base[1] * k; img.data[i + 2] = base[2] * k * 0.95; img.data[i + 3] = 255;
-  }
-  g.putImageData(img, 0, 0);
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.anisotropy = 8; return t;
-}
 function latticeTexture() {
   const c = document.createElement('canvas'); c.width = 512; c.height = 1024;
   const g = c.getContext('2d'); g.clearRect(0, 0, 512, 1024);
@@ -147,10 +128,20 @@ export function createBox(canvas, opts = {}) {
   floorGrid.material.transparent = true; floorGrid.material.opacity = 0.35; scene.add(floorGrid);
 
   // ---- materials ----
-  const woodTex = woodTexture([200, 118, 44], 7), woodTexEnd = woodTexture([178, 98, 34], 3, 256, 256);
-  const wood = new THREE.MeshPhysicalMaterial({ map: woodTex, roughness: 0.42, clearcoat: 0.6, clearcoatRoughness: 0.28, sheen: 0.2 });
-  const woodDark = new THREE.MeshPhysicalMaterial({ map: woodTexEnd, roughness: 0.55, color: 0xd7a07a });
-  const ply = new THREE.MeshStandardMaterial({ map: woodTexture([190, 150, 98], 11, 256, 512), roughness: 0.8 });
+  // Wood: photo textures cut from the scans of this cabinet (honey oak) and its top box (plywood), made
+  // tileable, with fine pores and straight grain restored and a matching normal map (tools/wood_textures.py).
+  // UVs are laid out at real size with the grain along each board's length (woodUV below).
+  const texLoader = new THREE.TextureLoader();
+  const loadTex = (url, srgb) => {
+    const t = texLoader.load(url); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = renderer.capabilities.getMaxAnisotropy();
+    if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t;
+  };
+  const oakMap = loadTex('tex/oak.jpg', true), oakN = loadTex('tex/oak_n.jpg'), plyMap = loadTex('tex/ply.jpg', true), plyN = loadTex('tex/ply_n.jpg');
+  // lacquered oak: satin lacquer coat over the wood
+  const wood = new THREE.MeshPhysicalMaterial({ map: oakMap, normalMap: oakN, normalScale: new THREE.Vector2(0.35, 0.35), roughness: 0.5,
+    clearcoat: 0.55, clearcoatRoughness: 0.22, color: 0xf2e6dc });
+  const woodDark = new THREE.MeshPhysicalMaterial({ map: oakMap, normalMap: oakN, normalScale: new THREE.Vector2(0.3, 0.3), roughness: 0.62, color: 0xb98d6e });
+  const ply = new THREE.MeshStandardMaterial({ map: plyMap, normalMap: plyN, normalScale: new THREE.Vector2(0.25, 0.25), roughness: 0.78 });
   const brass = new THREE.MeshStandardMaterial({ color: 0xb08a3e, metalness: 1, roughness: 0.28 });
   const brushed = (() => {
     const c = document.createElement('canvas'); c.width = 512; c.height = 512; const g = c.getContext('2d');
@@ -253,16 +244,44 @@ export function createBox(canvas, opts = {}) {
     const bar = new THREE.Mesh(new THREE.CylinderGeometry(GEO.barR, GEO.barR, W - 2 * t - 0.004, 24), barSteel);
     bar.rotation.z = Math.PI / 2; bar.position.set(0, GEO.barY, z); inner.add(bar);
   }
-  // stainless trays centred over the inlet holes
-  const pads = [];
-  for (const [hx, hz] of GEO.holes) {
-    const tw = GEO.trayW, td = GEO.trayD;
-    const tray = new THREE.Group(); tray.position.set(hx, DIM.trayY - 0.008, hz); inner.add(tray);
-    tray.add(box(tw, 0.002, td, steel));
-    for (const [w2, d2, x2, z2] of [[tw, 0.002, 0, td / 2], [tw, 0.002, 0, -td / 2], [0.002, td, tw / 2, 0], [0.002, td, -tw / 2, 0]]) {
-      const lip = box(w2, 0.016, d2, steel); lip.position.set(x2, 0.008, z2); tray.add(lip);
+  // Stainless baking trays (polished, rounded corners, sloped sides, rolled rim), each standing on four
+  // 30 × 30 × 30 mm wooden blocks, centred over the inlet holes.
+  const trayMat = new THREE.MeshStandardMaterial({ color: 0xc9cdd1, metalness: 0.9, roughness: 0.55, envMapIntensity: 0.9, side: THREE.DoubleSide });
+  const trayWallMat = trayMat.clone(); trayWallMat.envMapIntensity = 0.3;
+  const rrLoop = (w, d, r, y, n = 10) => {          // rounded-rectangle outline, counter-clockwise
+    const pts = [], c = [[w / 2 - r, d / 2 - r], [-(w / 2 - r), d / 2 - r], [-(w / 2 - r), -(d / 2 - r)], [w / 2 - r, -(d / 2 - r)]];
+    c.forEach(([cx, cz], q) => { for (let i = 0; i <= n; i++) { const a = (q + i / n) * Math.PI / 2; pts.push(new THREE.Vector3(cx + Math.cos(a) * r, y, cz + Math.sin(a) * r)); } });
+    return pts;
+  };
+  function bakingTray(w, d, h) {
+    const g = new THREE.Group(), inset = 0.012, r = 0.03;
+    const bottom = rrLoop(w - 2 * inset, d - 2 * inset, r - inset * 0.6, 0), top = rrLoop(w, d, r, h);
+    // floor
+    const fs = new THREE.Shape(bottom.map((p) => new THREE.Vector2(p.x, -p.z)));
+    const floorG = new THREE.ShapeGeometry(fs, 1); floorG.rotateX(-Math.PI / 2);
+    g.add(new THREE.Mesh(floorG, trayMat));
+    // sloped wall: a band between the two outlines, with a soft fillet ring at the bottom
+    const rings = [bottom, rrLoop(w - 2 * inset + 0.004, d - 2 * inset + 0.004, r - inset * 0.5, 0.003), top];
+    const pos = [], idx = [], m = bottom.length;
+    rings.forEach((ring) => ring.forEach((p) => pos.push(p.x, p.y, p.z)));
+    for (let k = 0; k < rings.length - 1; k++) for (let i = 0; i < m; i++) {
+      const a = k * m + i, b2 = k * m + (i + 1) % m, c = (k + 1) * m + i, e = (k + 1) * m + (i + 1) % m;
+      idx.push(a, b2, c, b2, e, c);   // normals face into the tray
     }
-    for (const fx of [-1, 1]) for (const fz of [-1, 1]) { const f = box(0.01, DIM.trayY - DIM.floorY - 0.008, 0.01, steel); f.position.set(fx * (tw / 2 - 0.02), -(DIM.trayY - DIM.floorY - 0.008) / 2, fz * (td / 2 - 0.02)); tray.add(f); }
+    const wallG = new THREE.BufferGeometry(); wallG.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); wallG.setIndex(idx); wallG.computeVertexNormals();
+    g.add(new THREE.Mesh(wallG, trayWallMat));   // sloped walls mirror the bright surroundings at grazing angles: dimmer reflection
+    // rolled rim
+    const rim = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(rrLoop(w + 0.003, d + 0.003, r + 0.0015, h), true), 160, 0.0028, 10, true);
+    g.add(new THREE.Mesh(rim, trayMat));
+    return g;
+  }
+  const blockMat = woodDark;
+  for (const [hx, hz] of GEO.holes) {
+    const tw = GEO.trayW, td = GEO.trayD, bh = GEO.trayY - DIM.floorY;
+    const tray = bakingTray(tw, td, 0.024); tray.position.set(hx, GEO.trayY, hz); inner.add(tray);
+    for (const fx of [-1, 1]) for (const fz of [-1, 1]) {
+      const bl = box(0.03, bh, 0.03, blockMat); bl.position.set(hx + fx * (tw / 2 - 0.05), DIM.floorY + bh / 2, hz + fz * (td / 2 - 0.05)); inner.add(bl);
+    }
   }
   const ventMeshes = [];
   const holeDisc = (v, y, up) => {
@@ -594,6 +613,31 @@ export function createBox(canvas, opts = {}) {
       e.matrixAutoUpdate = false; e.userData.src = m; edges.add(e);
     });
   }
+  // Real-size UVs: project each face on its dominant plane; the texture's grain (its v axis) follows the
+  // board's longest dimension; every board gets its own offset so neighbours don't repeat.
+  const TILE = { oak: [0.11, 0.22], ply: [0.16, 0.32] };
+  let uvSeed = 11; const rnd01 = () => ((uvSeed = (uvSeed * 16807) % 2147483647) / 2147483647);
+  function woodUV(mesh) {
+    const g = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry.clone();
+    g.computeVertexNormals(); g.computeBoundingBox();
+    const size = g.boundingBox.getSize(new THREE.Vector3()).toArray();
+    const longAx = size.indexOf(Math.max(...size));
+    const [tw, th] = mesh.material === ply ? TILE.ply : TILE.oak;
+    const ou = rnd01() * 4, ov = rnd01() * 4;
+    const P = g.attributes.position, N = g.attributes.normal, uv = new Float32Array(P.count * 2);
+    for (let i = 0; i < P.count; i++) {
+      const n = [Math.abs(N.getX(i)), Math.abs(N.getY(i)), Math.abs(N.getZ(i))];
+      const nAx = n.indexOf(Math.max(...n));
+      const plane = [0, 1, 2].filter((a) => a !== nAx);
+      const along = plane.includes(longAx) && longAx !== nAx ? longAx : (size[plane[0]] >= size[plane[1]] ? plane[0] : plane[1]);
+      const across = plane.find((a) => a !== along);
+      const c = [P.getX(i), P.getY(i), P.getZ(i)];
+      uv[i * 2] = c[across] / tw + ou; uv[i * 2 + 1] = c[along] / th + ov;
+    }
+    g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    mesh.geometry = g;
+  }
+  for (const grp of [cab, tb]) grp.traverse((m) => { if (m.isMesh && woods.includes(m.material)) woodUV(m); });
   buildEdges();
   edges.visible = false;
   const woodBase = woods.map((m) => ({ m, color: m.color.clone() }));
@@ -601,7 +645,7 @@ export function createBox(canvas, opts = {}) {
   // ---- composer / bloom ----
   const composer = new EffectComposer(renderer);
   composer.addPass(new RenderPass(scene, camera));
-  const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.45, 0.45, 0.9); composer.addPass(bloom);
+  const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.5, 0.45, 1.05); composer.addPass(bloom);
   composer.addPass(new OutputPass());
   shadow(cab); shadow(tb);
 
@@ -676,7 +720,8 @@ export function createBox(canvas, opts = {}) {
         m.transparent = on; m.opacity = on ? 0.13 : 1; m.depthWrite = !on;
         m.color.copy(on ? new THREE.Color(0x7fffe0) : color); m.needsUpdate = true;
       }
-      glass.opacity = on ? 0.05 : 0.16;
+      glass.opacity = on ? 0.04 : 0.16;
+      lattice.visible = !on;
       bloom.strength = on ? 0.9 : 0.55;
     },
     focus(what) {

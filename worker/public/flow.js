@@ -28,8 +28,8 @@ export const GEO = {
   z0: -0.182, z1: 0.162,          // back panel → inside of the doors
   holeR: 0.06,
   holes: [[-0.191, 0], [0.191, 0]],      // x, z of both inlet and outlet hole pairs
-  trayY: 0.19, trayT: 0.02,               // tray plate (with lip) occupies y in [trayY-0.01, trayY+0.01]
-  trayW: 0.33, trayD: 0.30,               // each tray; centred over its hole
+  trayY: 0.158,                           // tray floor, on 30 mm wooden blocks; the tray is solid to the air
+  trayW: 0.38, trayD: 0.30,               // each tray: full half-width (touching each other and the sides)
   barY: 0.467, barZ: [-0.09, -0.01, 0.07], barR: 0.008,
   meat: { y0: 0.2, y1: 0.455, x: 0.34 },  // where meat hangs below the bars
   plenum: { y0: 0.818, y1: 0.858 },
