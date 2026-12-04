@@ -8,7 +8,7 @@
 #     PCA9548 mux 0x70, ports 0-7 → one SHT41 (0x44) per port, any port
 #     4Relay U097 0x26 on the main bus: reg 0x10 = 1 (LEDs follow relays), reg 0x11 bit 0 = relay 1 … bit 3 = relay 4 (checked on the hardware)
 #   Relay 1 switches the heater PSU's mains. Its inrush current can weld the contacts if it's switched
-#   often, so relay 1 never blinks and waits 2 min after OFF before it can go ON again.
+#   often (50-60 A for a few ms), so relay 1 never blinks and waits 30 s after OFF before it can go ON again.
 #
 # Drying control (every 5 s, "Drying" switch on):
 #   Fan 1 (channel 1) always runs at its set speed, also when Drying is off: air must always flow.
@@ -309,7 +309,7 @@ globals:
     initial_value: "0"
 
 switch:
-  # Relay 1 = heater PSU mains, switched only by the drying control (see header). 2 min lockout after OFF.
+  # Relay 1 = heater PSU mains, switched only by the drying control (see header). 30 s lockout after OFF (stops chatter; see docs/control-plan.md §3).
   - platform: template
     id: relay1
     name: "Relay 1 (heater)"
@@ -319,9 +319,9 @@ switch:
     turn_on_action:
       - lambda: |-
           uint32_t since = millis() - id(relay1_off_at);
-          if (id(relay1_off_at) != 0 && since < 120000) {
+          if (id(relay1_off_at) != 0 && since < 30000) {
             ESP_LOGW("relay", "Relay 1 stays OFF: wait %u s more (protects the contacts from PSU inrush)",
-                     (unsigned) ((120000 - since) / 1000));
+                     (unsigned) ((30000 - since) / 1000));
             return;
           }
           id(relay_bits) |= 0x01;
@@ -1053,7 +1053,7 @@ script:
           int wait = 0;
           if (!heat && id(relay1_off_at) != 0) {
             uint32_t since = millis() - id(relay1_off_at);
-            if (since < 120000) wait = (120000 - since) / 1000;
+            if (since < 30000) wait = (30000 - since) / 1000;
           }
           biltong::jnum(j, "heater_wait", wait, 0);
           biltong::jbool(j, "fan2_on", id(fan_ch2).state);
@@ -1188,8 +1188,8 @@ script:
             msg = "Relay unit not answering: the heater can't be switched";
           if (want && !heat) {
             uint32_t since = millis() - id(relay1_off_at);
-            if (id(relay1_off_at) != 0 && since < 120000) {
-              char b[64]; snprintf(b, sizeof b, "Heater waiting %us (relay protection)", (unsigned) ((120000 - since) / 1000));
+            if (id(relay1_off_at) != 0 && since < 30000) {
+              char b[64]; snprintf(b, sizeof b, "Heater waiting %us (relay protection)", (unsigned) ((30000 - since) / 1000));
               msg = b;
             } else {
               id(relay1).turn_on();

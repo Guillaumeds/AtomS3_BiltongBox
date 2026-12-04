@@ -62,7 +62,7 @@ Status LED: blue fast blink = joining Wi-Fi; purple slow blink = hotspot on; a s
 
 - "Box temperature / humidity (average)" averages every SHT41 that reported in the last 2 minutes.
   With no valid reading at all, the heater is switched off.
-- The heater can't come back on within 2 minutes of switching off (protects the relay from PSU inrush).
+- The heater can't come back on within 30 s of switching off (stops relay chatter; the PSU draws a 50-60 A pulse at each switch-on, see docs/control-plan.md).
   The Status line says when it's waiting.
 - Settings are remembered through restarts and updates.
 - Relays 2–4 test switches are under "Device and tests".
