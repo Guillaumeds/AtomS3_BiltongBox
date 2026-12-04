@@ -296,7 +296,7 @@ export function createBox(canvas, opts = {}) {
     grill.rotation.x = -Math.PI / 2; grill.position.set(v.x, y + (up ? 0.0004 : -0.0004), v.z); inner.add(grill); ventMeshes.push(grill);
   };
   for (const v of VENTS) holeDisc(v, DIM.floorY + 0.001, true);
-  // board 40 mm below the cabinet top, two Ø130 mm holes above the inlets
+  // board 40 mm below the cabinet top, two Ø120 mm holes above the inlets
   const bs = new THREE.Shape(); const bw = (W - 2 * t) / 2, bd = D - 0.008;
   bs.moveTo(-bw, -bd / 2); bs.lineTo(bw, -bd / 2); bs.lineTo(bw, bd / 2); bs.lineTo(-bw, bd / 2); bs.closePath();
   for (const [hx, hz] of GEO.holes) { const hp = new THREE.Path(); hp.absarc(hx, -hz, GEO.holeR, 0, Math.PI * 2, true); bs.holes.push(hp); }
@@ -304,7 +304,7 @@ export function createBox(canvas, opts = {}) {
   boardG.rotateX(-Math.PI / 2); boardG.translate(0, GEO.y1, 0.004 - 0.004);
   const board = new THREE.Mesh(boardG, woodDark); inner.add(board);
   for (const v of VENTS) holeDisc(v, GEO.y1 - 0.001, false);
-  // Ø130 mm holes in the cabinet top under the three top-box fans
+  // Ø120 mm holes in the cabinet top under the three top-box fans
   for (const p of TOP_FANS) { const h = new THREE.Mesh(new THREE.CircleGeometry(GEO.holeR, 40), new THREE.MeshBasicMaterial({ color: 0x050607 })); h.rotation.x = -Math.PI / 2; h.position.set(p.x, topY + 0.0006, p.z); cab.add(h); }
 
   // ---- fans ----
