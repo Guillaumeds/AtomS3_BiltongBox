@@ -172,6 +172,7 @@ function showModel(m) {
   modelInfo = m;
   const unit = m.mode === 't' ? '°C' : '%';
   $('#legend3d').style.display = m.mode === 'off' ? 'none' : '';
+  if (m.mode === 'off') return;
   $('#lg-title').textContent = m.mode === 't' ? 'Air temperature · modelled field' : 'Relative humidity · modelled field';
   $('#lg-bar').style.background = `linear-gradient(90deg, ${m.ramp.map((c) => `rgb(${c.map((v) => Math.round(v * 255)).join(',')})`).join(',')})`;
   const [lo, hi] = m.range;

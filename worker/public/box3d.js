@@ -1,5 +1,5 @@
 // Biltong Box — procedural 3D model of the cabinet, redrawn from the scans as a clean, symmetrical piece
-// of woodwork, plus live overlays: sensors, airflow particles, temperature/humidity field, heater glow.
+// of woodwork, plus live overlays: sensors, airflow particles, temperature/humidity field.
 // Units: metres. x = width (+ right, seen from the front), y = up, z = depth (+ toward the glass doors).
 
 import * as THREE from 'three';
@@ -152,11 +152,23 @@ export function createBox(canvas, opts = {}) {
   const woodDark = new THREE.MeshPhysicalMaterial({ map: woodTexEnd, roughness: 0.55, color: 0xd7a07a });
   const ply = new THREE.MeshStandardMaterial({ map: woodTexture([190, 150, 98], 11, 256, 512), roughness: 0.8 });
   const brass = new THREE.MeshStandardMaterial({ color: 0xb08a3e, metalness: 1, roughness: 0.28 });
-  const steel = new THREE.MeshStandardMaterial({ color: 0xd9dde2, metalness: 1, roughness: 0.18 });
+  const brushed = (() => {
+    const c = document.createElement('canvas'); c.width = 512; c.height = 512; const g = c.getContext('2d');
+    g.fillStyle = '#b8bcc0'; g.fillRect(0, 0, 512, 512);
+    for (let i = 0; i < 2600; i++) {               // long fine scratches along one direction
+      const y = Math.random() * 512, l = 60 + Math.random() * 400, x = Math.random() * 512, v = 150 + Math.random() * 90;
+      g.strokeStyle = `rgba(${v},${v + 3},${v + 6},${0.08 + Math.random() * 0.18})`; g.lineWidth = Math.random() < 0.9 ? 0.6 : 1.2;
+      g.beginPath(); g.moveTo(x, y); g.lineTo(x + l, y + (Math.random() - 0.5) * 0.8); g.stroke();
+    }
+    const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(2, 2); t.anisotropy = 8; return t;
+  })();
+  const steel = new THREE.MeshPhysicalMaterial({
+    color: 0xe6e9ec, metalness: 0.82, roughness: 0.42, roughnessMap: brushed, map: brushed,
+    anisotropy: 0.6, anisotropyRotation: 0, envMapIntensity: 1.6,
+  });
   const darkMetal = new THREE.MeshStandardMaterial({ color: 0x1a1d22, metalness: 0.6, roughness: 0.4 });
   const glass = new THREE.MeshPhysicalMaterial({ color: 0xcfe9ff, roughness: 0.05, metalness: 0.1, clearcoat: 1, transparent: true, opacity: 0.16, depthWrite: false });
   const lattice = new THREE.MeshStandardMaterial({ map: latticeTexture(), transparent: true, metalness: 0.7, roughness: 0.4, alphaTest: 0.3 });
-  const padMat = new THREE.MeshStandardMaterial({ color: 0x2b1a14, roughness: 0.6, emissive: 0xff5a1a, emissiveIntensity: 0 });
   const fanMat = new THREE.MeshStandardMaterial({ color: 0xf2f4f6, roughness: 0.5 });
   const woods = [wood, woodDark, ply];
 
@@ -232,15 +244,16 @@ export function createBox(canvas, opts = {}) {
     doors.push({ pivot, side, open: 0, target: 0 });
   }
 
-  // ---- inside: floor vents, trays with heater pads, three hanging bars, board with outlet holes ----
+  // ---- inside: floor vents, stainless trays, three hanging bars, board with outlet holes ----
   const inner = new THREE.Group(); cab.add(inner);
-  // three bars across the width at mid height, resting on cleats
+  // three bars across the width at mid height, resting on cleats (round bars catch more highlight: tone them down)
+  const barSteel = steel.clone(); barSteel.envMapIntensity = 0.7; barSteel.roughness = 0.45; barSteel.color.set(0xc4c8cc);
   for (const sx of [-1, 1]) { const c = box(0.016, 0.022, D - 0.05, woodDark); c.position.set(sx * (W / 2 - t - 0.008), GEO.barY - 0.018, -0.01); inner.add(c); }
   for (const z of GEO.barZ) {
-    const bar = new THREE.Mesh(new THREE.CylinderGeometry(GEO.barR, GEO.barR, W - 2 * t - 0.004, 24), steel);
+    const bar = new THREE.Mesh(new THREE.CylinderGeometry(GEO.barR, GEO.barR, W - 2 * t - 0.004, 24), barSteel);
     bar.rotation.z = Math.PI / 2; bar.position.set(0, GEO.barY, z); inner.add(bar);
   }
-  // stainless trays centred over the inlet holes; heater pads evenly spread (3 × 2 per tray)
+  // stainless trays centred over the inlet holes
   const pads = [];
   for (const [hx, hz] of GEO.holes) {
     const tw = GEO.trayW, td = GEO.trayD;
@@ -250,10 +263,6 @@ export function createBox(canvas, opts = {}) {
       const lip = box(w2, 0.016, d2, steel); lip.position.set(x2, 0.008, z2); tray.add(lip);
     }
     for (const fx of [-1, 1]) for (const fz of [-1, 1]) { const f = box(0.01, DIM.trayY - DIM.floorY - 0.008, 0.01, steel); f.position.set(fx * (tw / 2 - 0.02), -(DIM.trayY - DIM.floorY - 0.008) / 2, fz * (td / 2 - 0.02)); tray.add(f); }
-    for (let i = 0; i < 3; i++) for (let j = 0; j < 2; j++) {
-      const pd = rounded(0.07, 0.07, 0.003, 0.006, padMat); pd.rotation.x = -Math.PI / 2;
-      pd.position.set((i - 1) * tw / 3, 0.004, (j - 0.5) * td / 2); tray.add(pd); pads.push(pd);
-    }
   }
   const ventMeshes = [];
   const holeDisc = (v, y, up) => {
@@ -621,9 +630,6 @@ export function createBox(canvas, opts = {}) {
     const spin1 = (state.rpm1 || state.fan1 * 60) / 60 * 0.08, spin2 = (state.rpm2 || state.fan2 * 18) / 60 * 0.12;
     for (const f of fans2) f.userData.rotor.rotation.z += spin2 * dt * 6.28;
     fan1.userData.rotor.rotation.z -= spin1 * dt * 6.28;
-    // heater glow
-    const glow = state.heater ? 0.35 + Math.sin(time * 2.4) * 0.12 : 0;
-    padMat.emissiveIntensity += (glow - padMat.emissiveIntensity) * Math.min(1, dt * 2);
     for (const v of ventMeshes) v.material.emissiveIntensity = 0.15 + Math.min(1, (state.flow1 + state.flow2) / 80) * (0.5 + 0.3 * Math.sin(time * 4));
     relayLeds[0].material.color.set(state.heater ? 0xff2a2a : 0x331111);
     // model overlays
