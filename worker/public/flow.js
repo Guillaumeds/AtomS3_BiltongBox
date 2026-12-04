@@ -1,10 +1,10 @@
 // Chamber air model for the Biltong Box. Pure JS (runs in a Web Worker and in node tests).
 //
 // Geometry (metres, x across, y up, z toward the glass doors), inside the cabinet only:
-//   floor with two Ø120 mm inlet holes, centred in the left and right halves;
+//   floor with two Ø130 mm inlet holes, centred in the left and right halves;
 //   two stainless trays just above them (solid plates, air goes round their edges);
 //   three hanging bars across the width at mid height;
-//   a board 40 mm below the cabinet top with two Ø120 mm outlet holes above the inlets.
+//   a board 40 mm below the cabinet top with two Ø130 mm outlet holes above the inlets.
 //   Above the board (the 40 mm plenum) the 40 mm fan (back) and the three 120 mm fans (top box)
 //   extract the air: all four fans pull through the two outlet holes.
 //
@@ -26,7 +26,7 @@ export const GEO = {
   x0: -0.382, x1: 0.382,          // inner side walls
   y0: 0.128, y1: 0.806,           // floor top → underside of the board (board 12 mm, 40 mm plenum above)
   z0: -0.182, z1: 0.162,          // back panel → inside of the doors
-  holeR: 0.06,
+  holeR: 0.065,
   holes: [[-0.191, 0], [0.191, 0]],      // x, z of both inlet and outlet hole pairs
   trayY: 0.158,                           // tray floor, on 30 mm wooden blocks; the tray is solid to the air
   trayW: 0.38, trayD: 0.30,               // each tray: full half-width (touching each other and the sides)
