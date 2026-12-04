@@ -101,6 +101,10 @@ logger:
 # No Wi-Fi credentials are compiled in. Set them once from the install page
 # (Improv over USB) or by joining the fallback hotspot and using the captive portal.
 wifi:
+  # Weak-signal settings: full transmit power, radio never sleeps (sleep drops packets at low RSSI),
+  # and roam to the strongest access point if there is more than one with this SSID.
+  output_power: 20dB
+  power_save_mode: none
   ap:
     ssid: "Biltong-Box-Setup"
     password: ${ap_password}
@@ -155,7 +159,7 @@ i2c_device:
 
 http_request:
   verify_ssl: true
-  timeout: 20s
+  timeout: 60s
 
 ota:
   - platform: http_request
