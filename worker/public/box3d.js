@@ -23,11 +23,13 @@ export const DIM = {
 const { W, D } = DIM;
 const topY = DIM.bodyTop + DIM.slab;
 
-// Sensor positions (inside: front bottom right against the glass, middle, back top left; outside on the right flank).
+// Sensor positions. Front: centre of the bottom-right quadrant (seen from the front), on the inside of the
+// glass. Middle: centre of the chamber. Back: centre of the top-left quadrant, against the back panel.
+const QX = (GEO.x1 - GEO.x0) / 4, QLO = GEO.y0 + (GEO.y1 - GEO.y0) / 4, QHI = GEO.y0 + 3 * (GEO.y1 - GEO.y0) / 4;
 export const SENSORS = {
-  front: new THREE.Vector3(W / 2 - 0.09, 0.24, D / 2 - 0.05),
-  mid: new THREE.Vector3(0, 0.48, 0),
-  back: new THREE.Vector3(-W / 2 + 0.09, 0.74, -D / 2 + 0.05),
+  front: new THREE.Vector3(GEO.x1 - QX, QLO, GEO.z1 - 0.012),
+  mid: new THREE.Vector3(0, (GEO.y0 + GEO.y1) / 2, (GEO.z0 + GEO.z1) / 2),
+  back: new THREE.Vector3(GEO.x0 + QX, QHI, GEO.z0 + 0.015),
   out: new THREE.Vector3(W / 2 + 0.03, 0.55, 0),
 };
 const VENTS = GEO.holes.map(([x, z]) => new THREE.Vector3(x, DIM.floorY, z));
@@ -548,11 +550,14 @@ export function createBox(canvas, opts = {}) {
     t.format = THREE.RedFormat; t.type = THREE.UnsignedByteType; t.minFilter = t.magFilter = THREE.LinearFilter;
     t.wrapS = t.wrapT = t.wrapR = THREE.ClampToEdgeWrapping; t.unpackAlignment = 1; t.needsUpdate = true; return t;
   }
-  // Colour range from the 3rd to 97th percentile: the inlet jets carry ambient air and would
-  // otherwise squash the gradients inside the chamber into one colour.
-  const span = (f, minSpan) => {
-    const a = Float32Array.from(f).sort(), lo0 = a[Math.floor(a.length * 0.03)], hi0 = a[Math.floor(a.length * 0.97)];
-    const c = (lo0 + hi0) / 2, s = Math.max(minSpan, hi0 - lo0) * 1.05; return [c - s / 2, c + s / 2];
+  // Colour range: stretched over the chamber's own spread (5th-95th percentile, so the ambient inlet
+  // jets don't squash it) and always covering the sensor readings, so a few % RH or a degree or two
+  // runs across the whole colour ramp. The minimum span only stops noise from looking dramatic.
+  const span = (f, minSpan, sens) => {
+    const a = Float32Array.from(f).sort();
+    let lo0 = a[Math.floor(a.length * 0.05)], hi0 = a[Math.floor(a.length * 0.95)];
+    for (const v of sens) if (v != null) { lo0 = Math.min(lo0, v); hi0 = Math.max(hi0, v); }
+    const c = (lo0 + hi0) / 2, s = Math.max(minSpan, hi0 - lo0) * 1.04; return [c - s / 2, c + s / 2];
   };
   try {
     worker = new Worker(new URL('./flow.worker.js', import.meta.url), { type: 'module' });
@@ -563,7 +568,8 @@ export function createBox(canvas, opts = {}) {
         pending = false;
         if (!m.ok) { model = null; vol.visible = false; emit(); return; }
         model = m;
-        ranges.rh = span(m.RH, 4); ranges.t = span(m.T, 1.5);
+        const ins = ['front', 'mid', 'back'];
+        ranges.rh = span(m.RH, 2, ins.map((k) => state.h[k])); ranges.t = span(m.T, 0.6, ins.map((k) => state.t[k]));
         tex.rh?.dispose(); tex.t?.dispose();
         tex.rh = makeTex(m.RH, ...ranges.rh); tex.t = makeTex(m.T, ...ranges.t);
         applyMode(); emit();

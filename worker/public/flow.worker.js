@@ -44,6 +44,8 @@ function update(d) {
     T[n] = d.t.out + tf.beta * tf.field[n];
     AH[n] = ahOut + hf.beta * hf.field[n];
   }
+  // pass exactly through every sensor (and its mirror image)
+  F.correct(G, T, tPts); F.correct(G, AH, ahPts);
   fillSolid(T); fillSolid(AH);
   for (let n = 0; n < N; n++) RH[n] = F.relHum(T[n], AH[n]);
   // model check at the sensor positions (unmirrored)

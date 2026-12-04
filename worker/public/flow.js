@@ -191,6 +191,32 @@ export function fit(G, shapes, pts, inlet) {
   return best;
 }
 
+// The physics fit has one scale factor, so it can't hit every sensor exactly. Add a smooth Gaussian
+// correction (radius ell) that passes through the residuals, so the field matches every sensor while the
+// solved shape still sets the pattern in between. Modifies field in place.
+export function correct(G, field, pts, ell = 0.18) {
+  const at = sampler(G, field), n = pts.length;
+  const r = pts.map((p) => p.v - (at(p.x, p.y, p.z) ?? p.v));
+  const phi = (a, b) => Math.exp(-((a.x - b.x) ** 2 + (a.y - b.y) ** 2 + (a.z - b.z) ** 2) / (2 * ell * ell));
+  const A = pts.map((a) => pts.map((b) => phi(a, b)));
+  // Gaussian elimination with partial pivoting
+  const M = A.map((row, i) => [...row, r[i]]);
+  for (let c = 0; c < n; c++) {
+    let pv = c; for (let i = c + 1; i < n; i++) if (Math.abs(M[i][c]) > Math.abs(M[pv][c])) pv = i;
+    [M[c], M[pv]] = [M[pv], M[c]];
+    for (let i = 0; i < n; i++) if (i !== c) { const f = M[i][c] / M[c][c]; for (let k = c; k <= n; k++) M[i][k] -= f * M[c][k]; }
+  }
+  const w = M.map((row, i) => row[n] / row[i]);
+  const { nx, ny, nz, hx, hy, hz, idx, solid } = G, g = GEO;
+  for (let k = 0; k < nz; k++) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+    const m = idx(i, j, k); if (solid[m]) continue;
+    const q = { x: g.x0 + (i + 0.5) * hx, y: g.y0 + (j + 0.5) * hy, z: g.z0 + (k + 0.5) * hz };
+    let s = 0; for (let a = 0; a < n; a++) s += w[a] * phi(q, pts[a]);
+    field[m] += s;
+  }
+  return field;
+}
+
 // Mirror a sensor to the other half too (left/right symmetry of the box).
 export const mirrored = (pts) => pts.flatMap((p) => (Math.abs(p.x) > 0.02 ? [p, { ...p, x: -p.x }] : [p]));
 

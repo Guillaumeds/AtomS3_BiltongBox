@@ -26,3 +26,14 @@ test('calibration recovers a field built from its own shape', () => {
   const f = F.fit(G, [{ K: 1e-3, field: shape }], pts, 7);
   assert.ok(Math.abs(f.beta - 0.02) < 1e-6 && f.rms < 1e-6);
 });
+
+test('correction makes the field pass through every sensor', () => {
+  const S = F.sources(G), Q = 60 / 3600;
+  const shape = F.solveScalar(G, FL, Q, 1e-3, S.wet);
+  const pts = F.mirrored([[0.19, 0.30, 0.15, 9.5], [0, 0.47, -0.01, 8.8], [-0.19, 0.64, -0.17, 7.9]].map(([x, y, z, v]) => ({ x, y, z, v })));
+  const f = F.fit(G, [{ K: 1e-3, field: shape }], pts, 7);
+  const c = Float32Array.from(shape, (v) => 7 + f.beta * v);
+  F.correct(G, c, pts);
+  const at = F.sampler(G, c);
+  for (const p of pts) assert.ok(Math.abs(at(p.x, p.y, p.z) - p.v) < 0.02, `${p.v} vs ${at(p.x, p.y, p.z)}`);
+});
