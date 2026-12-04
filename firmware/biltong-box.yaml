@@ -103,7 +103,7 @@ logger:
 wifi:
   # Weak-signal settings: full transmit power, radio never sleeps (sleep drops packets at low RSSI),
   # and roam to the strongest access point if there is more than one with this SSID.
-  output_power: 20dB
+  output_power: 20.5dB   # ESPHome maximum (docs: range 8.5-20.5 dB; 20.5 may cause restarts on a weak supply)
   power_save_mode: none
   ap:
     ssid: "Biltong-Box-Setup"
