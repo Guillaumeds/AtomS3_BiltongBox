@@ -148,25 +148,41 @@ const tags = { front: $('#tag-front'), mid: $('#tag-mid'), back: $('#tag-back'),
 async function init3d() {
   try {
     const { createBox } = await import('./box3d.js');
-    box3d = createBox($('#c3d'), { labels: tags });
-    box3d.setDoors(true);
+    box3d = createBox($('#c3d'), { labels: tags, onModel: showModel });
     $('#stage').classList.add('ready');
     if (lastLive) applyLive(lastLive);
   } catch (e) { console.error(e); $('.boot').textContent = '3D VIEW UNAVAILABLE ON THIS DEVICE'; }
 }
-const toggles = { holo: false, doors: true, lid: false, airflow: true };
+const toggles = { holo: false, doors: false, lid: false, flow: true, fast: false };
+let viewMode = 'rh', modelInfo = null;
 $('#chips').addEventListener('click', (e) => {
   const b = e.target.closest('button'); if (!b || !box3d) return;
-  if (b.dataset.view) { box3d.focus(b.dataset.view); if (b.dataset.view === 'top' && !toggles.lid) $('[data-tog=lid]').click(); return; }
+  if (b.dataset.view) { box3d.focus(b.dataset.view); return; }
+  if (b.dataset.mode) {
+    viewMode = b.dataset.mode; $$('[data-mode]').forEach((x) => x.classList.toggle('on', x === b));
+    box3d.setMode(viewMode); if (lastLive) applyLive(lastLive); return;
+  }
   if (b.dataset.tog) {
     const k = b.dataset.tog; toggles[k] = !toggles[k]; b.classList.toggle('on', toggles[k]);
-    ({ holo: (v) => box3d.setHolo(v), doors: (v) => box3d.setDoors(v), lid: (v) => box3d.setLid(v), airflow: (v) => box3d.setAirflow(v) })[k](toggles[k]);
-  }
-  if (b.dataset.field) {
-    const m = Number(b.dataset.field), on = !b.classList.contains('on');
-    $$('[data-field]').forEach((x) => x.classList.remove('on')); b.classList.toggle('on', on); box3d.setField(on ? m : -1);
+    if (k === 'fast') { b.textContent = toggles.fast ? '5× speed' : '1× real time'; box3d.setSpeed(toggles.fast ? 5 : 1); return; }
+    ({ holo: (v) => box3d.setHolo(v), doors: (v) => box3d.setDoors(v), lid: (v) => box3d.setLid(v), flow: (v) => box3d.setFlow(v) })[k](toggles[k]);
   }
 });
+function showModel(m) {
+  modelInfo = m;
+  const unit = m.mode === 't' ? '°C' : '%';
+  $('#legend3d').style.display = m.mode === 'off' ? 'none' : '';
+  $('#lg-title').textContent = m.mode === 't' ? 'Air temperature · modelled field' : 'Relative humidity · modelled field';
+  $('#lg-bar').style.background = `linear-gradient(90deg, ${m.ramp.map((c) => `rgb(${c.map((v) => Math.round(v * 255)).join(',')})`).join(',')})`;
+  const [lo, hi] = m.range;
+  $('#lg-lo').textContent = `${f1(lo, 1)}${unit}`; $('#lg-mid').textContent = `${f1((lo + hi) / 2, 1)}`; $('#lg-hi').textContent = `${f1(hi, 1)}${unit}`;
+  $('#lg-fit').innerHTML = m.ok && m.fit
+    ? `Fitted to 3 inside sensors ± <b>${f1(m.fit.rms, 2)} ${m.mode === 't' ? '°C' : 'g/m³'}</b> · mixing K <b>${m.fit.K.toExponential(1)}</b> m²/s · source: ${m.mode === 't' ? m.fit.source : 'meat zone'}`
+    : 'Needs 2+ inside sensors and the ambient sensor';
+  $('#lg-flow').innerHTML = m.q_m3h > 0.05
+    ? `Q <b>${f1(m.q_m3h, 0)} m³/h</b> · vents <b>${f1(m.v_hole, 2)} m/s</b> · chamber <b>${f1(m.v_chamber * 100, 1)} cm/s</b><br>transit <b>${f1(m.transit_s, 0)} s</b> · air renewed every <b>${f1(m.renewal_s, 0)} s</b>`
+    : 'Fans stopped: no forced flow';
+}
 
 // ---------- live ----------
 let lastLive = null;
@@ -207,7 +223,8 @@ function applyLive(L) {
   $('#m-heat').innerHTML = `<span class="on-dot ${r.heater ? 'heat' : ''}"></span>${r.heater ? 'ON' : 'OFF'}`;
   for (const k of ['front', 'mid', 'back', 'out']) {
     const t = r[`t_${k}`], h = r[`h_${k}`];
-    $('b', tags[k]).innerHTML = t == null ? 'no signal' : `${f1(t)}° · <em>${f1(h, 0)}%</em>`;
+    const mv = box3d?.sampleModel(k);
+    $('b', tags[k]).innerHTML = t == null ? 'no signal' : `${f1(t)}° · <em>${f1(h, 0)}%</em>` + (mv != null ? `<i>model ${f1(mv, 1)}${viewMode === 't' ? '°' : '%'}</i>` : '');
   }
   // tiles
   $('#k-in').innerHTML = `${f1(r.t_avg)}<small>°C</small> ${f1(r.h_avg, 0)}<small>%</small>`;

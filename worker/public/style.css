@@ -191,3 +191,13 @@ body.admin .admin-only { display: revert !important; }
 .empty { text-align: center; padding: 50px 20px; color: var(--muted); }
 .empty b { display: block; color: var(--ink); font-size: 1.1rem; margin-bottom: 6px; }
 footer { text-align: center; color: var(--dim); font: .65rem var(--mono); letter-spacing: .2em; padding: 30px 0 10px; }
+
+/* ---------- 3D legend ---------- */
+.legend3d { margin-top: 18px; width: 270px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: rgba(3,10,14,.55); backdrop-filter: blur(8px); }
+.lg-t { font: 600 .62rem var(--mono); letter-spacing: .2em; text-transform: uppercase; color: var(--accent); }
+.lg-bar { height: 8px; border-radius: 4px; margin: 10px 0 4px; box-shadow: 0 0 18px rgba(63,224,184,.2); }
+.lg-r { display: flex; justify-content: space-between; font-size: .7rem; color: var(--ink); }
+.lg-s { font-size: .66rem; color: var(--muted); margin-top: 6px; line-height: 1.5; }
+.lg-s b { color: var(--ink); font-weight: 600; }
+.seg { display: inline-flex; gap: 2px; pointer-events: auto; }
+.tag .box i { font-style: normal; color: var(--muted); font-size: .58rem; display: block; }

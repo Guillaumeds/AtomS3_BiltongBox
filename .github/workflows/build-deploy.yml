@@ -30,6 +30,8 @@ jobs:
           node --check worker/src/index.js
           node --check worker/public/app.js
           node --check worker/public/box3d.js
+          node --check worker/public/flow.js
+          node --check worker/public/flow.worker.js
 
   firmware:
     runs-on: ubuntu-latest

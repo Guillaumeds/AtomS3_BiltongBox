@@ -9,6 +9,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { GEO } from './flow.js';
 
 // ---------- dimensions ----------
 export const DIM = {
@@ -16,7 +17,7 @@ export const DIM = {
   plinthH: 0.10, bodyTop: 0.86, slab: 0.032, over: 0.028,
   panel: 0.018, stile: 0.05,
   floorY: 0.128,              // inside floor surface
-  trayY: 0.19, rodY: 0.74,
+  trayY: GEO.trayY,
   box: { w: 0.48, h: 0.17, d: 0.30, t: 0.012 },
 };
 const { W, D } = DIM;
@@ -26,12 +27,14 @@ const topY = DIM.bodyTop + DIM.slab;
 export const SENSORS = {
   front: new THREE.Vector3(W / 2 - 0.09, 0.24, D / 2 - 0.05),
   mid: new THREE.Vector3(0, 0.48, 0),
-  back: new THREE.Vector3(-W / 2 + 0.09, 0.76, -D / 2 + 0.05),
+  back: new THREE.Vector3(-W / 2 + 0.09, 0.74, -D / 2 + 0.05),
   out: new THREE.Vector3(W / 2 + 0.03, 0.55, 0),
 };
-const VENTS = [new THREE.Vector3(-W / 4, DIM.floorY, 0), new THREE.Vector3(W / 4, DIM.floorY, 0)];
+const VENTS = GEO.holes.map(([x, z]) => new THREE.Vector3(x, DIM.floorY, z));
+// The three 120 mm fans sit in the top box over holes in the cabinet top; the 40 mm fan is in the back
+// panel, inside the 40 mm plenum between the board and the cabinet top.
 const TOP_FANS = [new THREE.Vector3(-0.12, topY, 0.06), new THREE.Vector3(0.12, topY, 0.06), new THREE.Vector3(0, topY, -0.08)];
-const BACK_FAN = new THREE.Vector3(0, 0.80, -D / 2);
+const BACK_FAN = new THREE.Vector3(0, (GEO.plenum.y0 + GEO.plenum.y1) / 2, -D / 2);
 
 // ---------- textures ----------
 function woodTexture(base = [196, 118, 46], seed = 1, w = 512, h = 1024) {
@@ -140,8 +143,8 @@ export function createBox(canvas, opts = {}) {
   // Floor: dark glossy disc with a holographic grid.
   const floor = new THREE.Mesh(new THREE.CircleGeometry(3, 96), new THREE.MeshStandardMaterial({ color: 0x05090b, roughness: 0.35, metalness: 0.6 }));
   floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
-  const grid = new THREE.PolarGridHelper(2.2, 24, 12, 96, 0x1d6f66, 0x0d2e2b); grid.position.y = 0.001;
-  grid.material.transparent = true; grid.material.opacity = 0.35; scene.add(grid);
+  const floorGrid = new THREE.PolarGridHelper(2.2, 24, 12, 96, 0x1d6f66, 0x0d2e2b); floorGrid.position.y = 0.001;
+  floorGrid.material.transparent = true; floorGrid.material.opacity = 0.35; scene.add(floorGrid);
 
   // ---- materials ----
   const woodTex = woodTexture([200, 118, 44], 7), woodTexEnd = woodTexture([178, 98, 34], 3, 256, 256);
@@ -151,10 +154,9 @@ export function createBox(canvas, opts = {}) {
   const brass = new THREE.MeshStandardMaterial({ color: 0xb08a3e, metalness: 1, roughness: 0.28 });
   const steel = new THREE.MeshStandardMaterial({ color: 0xd9dde2, metalness: 1, roughness: 0.18 });
   const darkMetal = new THREE.MeshStandardMaterial({ color: 0x1a1d22, metalness: 0.6, roughness: 0.4 });
-  const glass = new THREE.MeshPhysicalMaterial({ color: 0xcfe9ff, roughness: 0.05, transmission: 0.92, thickness: 0.004, ior: 1.5, transparent: true, opacity: 0.35 });
-  const lattice = new THREE.MeshStandardMaterial({ map: latticeTexture(), transparent: true, metalness: 0.7, roughness: 0.4, alphaTest: 0.05 });
+  const glass = new THREE.MeshPhysicalMaterial({ color: 0xcfe9ff, roughness: 0.05, metalness: 0.1, clearcoat: 1, transparent: true, opacity: 0.16, depthWrite: false });
+  const lattice = new THREE.MeshStandardMaterial({ map: latticeTexture(), transparent: true, metalness: 0.7, roughness: 0.4, alphaTest: 0.3 });
   const padMat = new THREE.MeshStandardMaterial({ color: 0x2b1a14, roughness: 0.6, emissive: 0xff5a1a, emissiveIntensity: 0 });
-  const meat = new THREE.MeshStandardMaterial({ color: 0x5a1610, roughness: 0.55, metalness: 0.05 });
   const fanMat = new THREE.MeshStandardMaterial({ color: 0xf2f4f6, roughness: 0.5 });
   const woods = [wood, woodDark, ply];
 
@@ -230,53 +232,46 @@ export function createBox(canvas, opts = {}) {
     doors.push({ pivot, side, open: 0, target: 0 });
   }
 
-  // ---- inside: shelf cleats, rods, biltong, trays, heater pads, floor vents ----
+  // ---- inside: floor vents, trays with heater pads, three hanging bars, board with outlet holes ----
   const inner = new THREE.Group(); cab.add(inner);
-  for (const sx of [-1, 1]) { const c = box(0.02, 0.025, D - 0.04, woodDark); c.position.set(sx * (W / 2 - t - 0.01), DIM.rodY - 0.02, 0); inner.add(c); }
-  const rodZ = [-0.12, -0.04, 0.04, 0.12];
-  const strips = [];
-  let seed = 5; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-  for (const z of rodZ) {
-    const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, W - 2 * t - 0.01, 20), steel);
-    rod.rotation.z = Math.PI / 2; rod.position.set(0, DIM.rodY, z); inner.add(rod);
-    for (let i = 0; i < 9; i++) {
-      const x = -W / 2 + 0.07 + i * ((W - 0.14) / 8) + (rnd() - 0.5) * 0.01;
-      const len = 0.22 + rnd() * 0.12, wd = 0.035 + rnd() * 0.015;
-      const hook = new THREE.Mesh(new THREE.TorusGeometry(0.009, 0.0015, 8, 16, Math.PI * 1.4), steel);
-      hook.position.set(x, DIM.rodY - 0.008, z); hook.rotation.z = Math.PI * 0.8; inner.add(hook);
-      const g = new THREE.BoxGeometry(wd, len, 0.012, 2, 8, 1);
-      const p = g.attributes.position;
-      for (let k = 0; k < p.count; k++) {          // taper + slight twist: cut strips, not boxes
-        const y = p.getY(k) / len + 0.5;
-        p.setX(k, p.getX(k) * (0.75 + 0.35 * y));
-        p.setZ(k, p.getZ(k) * (0.7 + 0.3 * Math.sin(y * 3)) + Math.sin(y * 4 + i) * 0.004);
-      }
-      g.computeVertexNormals();
-      const m = new THREE.Mesh(g, meat); m.position.set(x, DIM.rodY - 0.02 - len / 2, z); m.rotation.y = (rnd() - 0.5) * 0.5;
-      inner.add(m); strips.push(m);
-    }
+  // three bars across the width at mid height, resting on cleats
+  for (const sx of [-1, 1]) { const c = box(0.016, 0.022, D - 0.05, woodDark); c.position.set(sx * (W / 2 - t - 0.008), GEO.barY - 0.018, -0.01); inner.add(c); }
+  for (const z of GEO.barZ) {
+    const bar = new THREE.Mesh(new THREE.CylinderGeometry(GEO.barR, GEO.barR, W - 2 * t - 0.004, 24), steel);
+    bar.rotation.z = Math.PI / 2; bar.position.set(0, GEO.barY, z); inner.add(bar);
   }
+  // stainless trays centred over the inlet holes; heater pads evenly spread (3 × 2 per tray)
   const pads = [];
-  for (const sx of [-1, 1]) {
-    const tw = (W - 2 * t) / 2 - 0.02, td = D - 0.06;
-    const tray = new THREE.Group(); tray.position.set(sx * ((W - 2 * t) / 4), DIM.trayY, 0); inner.add(tray);
-    const base = box(tw, 0.002, td, steel); tray.add(base);
+  for (const [hx, hz] of GEO.holes) {
+    const tw = GEO.trayW, td = GEO.trayD;
+    const tray = new THREE.Group(); tray.position.set(hx, DIM.trayY - 0.008, hz); inner.add(tray);
+    tray.add(box(tw, 0.002, td, steel));
     for (const [w2, d2, x2, z2] of [[tw, 0.002, 0, td / 2], [tw, 0.002, 0, -td / 2], [0.002, td, tw / 2, 0], [0.002, td, -tw / 2, 0]]) {
-      const lip = box(w2 || 0.002, 0.018, d2 || 0.002, steel); lip.position.set(x2, 0.009, z2); tray.add(lip);
+      const lip = box(w2, 0.016, d2, steel); lip.position.set(x2, 0.008, z2); tray.add(lip);
     }
-    for (const fx of [-1, 1]) for (const fz of [-1, 1]) { const f = box(0.01, DIM.trayY - DIM.floorY, 0.01, steel); f.position.set(fx * (tw / 2 - 0.02), -(DIM.trayY - DIM.floorY) / 2, fz * (td / 2 - 0.02)); tray.add(f); }
-    // heater pads: 3 × 2 grid, evenly spread
+    for (const fx of [-1, 1]) for (const fz of [-1, 1]) { const f = box(0.01, DIM.trayY - DIM.floorY - 0.008, 0.01, steel); f.position.set(fx * (tw / 2 - 0.02), -(DIM.trayY - DIM.floorY - 0.008) / 2, fz * (td / 2 - 0.02)); tray.add(f); }
     for (let i = 0; i < 3; i++) for (let j = 0; j < 2; j++) {
       const pd = rounded(0.07, 0.07, 0.003, 0.006, padMat); pd.rotation.x = -Math.PI / 2;
       pd.position.set((i - 1) * tw / 3, 0.004, (j - 0.5) * td / 2); tray.add(pd); pads.push(pd);
     }
   }
   const ventMeshes = [];
-  for (const v of VENTS) {
-    const ring = new THREE.Mesh(new THREE.RingGeometry(0.052, 0.06, 48), darkMetal); ring.rotation.x = -Math.PI / 2; ring.position.copy(v).y += 0.001; inner.add(ring);
-    const grill = new THREE.Mesh(new THREE.CircleGeometry(0.052, 48), new THREE.MeshStandardMaterial({ color: 0x0c0f12, metalness: 0.5, roughness: 0.5, emissive: 0x00c8ff, emissiveIntensity: 0.2 }));
-    grill.rotation.x = -Math.PI / 2; grill.position.copy(v).y += 0.0012; inner.add(grill); ventMeshes.push(grill);
-  }
+  const holeDisc = (v, y, up) => {
+    const ring = new THREE.Mesh(new THREE.RingGeometry(GEO.holeR - 0.006, GEO.holeR, 48), darkMetal); ring.rotation.x = up ? -Math.PI / 2 : Math.PI / 2; ring.position.set(v.x, y, v.z); inner.add(ring);
+    const grill = new THREE.Mesh(new THREE.CircleGeometry(GEO.holeR - 0.006, 48), new THREE.MeshStandardMaterial({ color: 0x0c0f12, metalness: 0.5, roughness: 0.5, emissive: 0x00c8ff, emissiveIntensity: 0.2, side: THREE.DoubleSide, transparent: true, opacity: 0.85 }));
+    grill.rotation.x = -Math.PI / 2; grill.position.set(v.x, y + (up ? 0.0004 : -0.0004), v.z); inner.add(grill); ventMeshes.push(grill);
+  };
+  for (const v of VENTS) holeDisc(v, DIM.floorY + 0.001, true);
+  // board 40 mm below the cabinet top, two Ø120 mm holes above the inlets
+  const bs = new THREE.Shape(); const bw = (W - 2 * t) / 2, bd = D - 0.008;
+  bs.moveTo(-bw, -bd / 2); bs.lineTo(bw, -bd / 2); bs.lineTo(bw, bd / 2); bs.lineTo(-bw, bd / 2); bs.closePath();
+  for (const [hx, hz] of GEO.holes) { const hp = new THREE.Path(); hp.absarc(hx, -hz, GEO.holeR, 0, Math.PI * 2, true); bs.holes.push(hp); }
+  const boardG = new THREE.ExtrudeGeometry(bs, { depth: GEO.plenum.y0 - GEO.y1, bevelEnabled: false, curveSegments: 48 });
+  boardG.rotateX(-Math.PI / 2); boardG.translate(0, GEO.y1, 0.004 - 0.004);
+  const board = new THREE.Mesh(boardG, woodDark); inner.add(board);
+  for (const v of VENTS) holeDisc(v, GEO.y1 - 0.001, false);
+  // holes in the cabinet top under the three top-box fans
+  for (const p of TOP_FANS) { const h = new THREE.Mesh(new THREE.CircleGeometry(0.055, 40), new THREE.MeshBasicMaterial({ color: 0x050607 })); h.rotation.x = -Math.PI / 2; h.position.set(p.x, topY + 0.0006, p.z); cab.add(h); }
 
   // ---- fans ----
   function fan(size, mat) {
@@ -314,7 +309,7 @@ export function createBox(canvas, opts = {}) {
     const f = fan(0.12, fanMat); f.rotation.x = -Math.PI / 2; f.position.set(p.x, wallsT + 0.013, p.z); tb.add(f); fans2.push(f);
   }
   const fan1 = fan(0.04, new THREE.MeshStandardMaterial({ color: 0x23262b, roughness: 0.5 }));
-  fan1.position.set(BACK_FAN.x, BACK_FAN.y, -D / 2 - 0.006); cab.add(fan1);
+  fan1.position.set(BACK_FAN.x, BACK_FAN.y, -D / 2 - 0.002); cab.add(fan1);
   // electronics: AtomS3 + base, 4Relay, PCA9548 mux, Grove hub, 12 V PSU, cable runs
   const elec = new THREE.Group(); tb.add(elec);
   const atom = rounded(0.024, 0.024, 0.014, 0.003, new THREE.MeshStandardMaterial({ color: 0x1b1d21, roughness: 0.4 }));
@@ -344,60 +339,239 @@ export function createBox(canvas, opts = {}) {
     sensorNodes[k] = { g, core, halo };
   }
 
-  // ---- temperature / humidity field: three horizontal slices, colour by inverse-distance weighting ----
-  const fieldUniforms = {
-    sp: { value: [SENSORS.front, SENSORS.mid, SENSORS.back].map((v) => v.clone()) },
-    sv: { value: new THREE.Vector3(0.5, 0.5, 0.5) },
-    uTime: { value: 0 }, uMode: { value: 0 }, uOpacity: { value: 0.42 },
-  };
-  const fieldMat = new THREE.ShaderMaterial({
-    uniforms: fieldUniforms, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
-    vertexShader: 'varying vec3 vW; void main(){ vec4 w = modelMatrix*vec4(position,1.); vW=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }',
-    fragmentShader: `
-      uniform vec3 sp[3]; uniform vec3 sv; uniform float uTime, uMode, uOpacity; varying vec3 vW;
-      vec3 ramp(float x){ x=clamp(x,0.,1.);
-        vec3 a=vec3(.05,.35,1.), b=vec3(0.,.95,.85), c=vec3(1.,.78,.2), d=vec3(1.,.25,.12);
-        return x<.33?mix(a,b,x/.33):x<.66?mix(b,c,(x-.33)/.33):mix(c,d,(x-.66)/.34); }
-      void main(){
-        float ws=0., v=0.;
-        for(int i=0;i<3;i++){ float d=distance(vW,sp[i])+.02; float w=1./(d*d*d); ws+=w; v+=w*sv[i]; }
-        v/=ws;
-        vec3 col = uMode<.5 ? ramp(v) : mix(vec3(.9,.6,.2), vec3(.1,.5,1.), clamp(v,0.,1.));
-        float lines = smoothstep(.0,.02,abs(fract(v*12.-uTime*.05)-.5)-.44);
-        float edge = 1.;
-        gl_FragColor = vec4(col*(.6+.6*lines), uOpacity*(.55+.45*lines)*edge);
-      }`,
-  });
-  const field = new THREE.Group(); root.add(field);
-  for (const y of [0.28, 0.5, 0.72]) {
-    const sl = new THREE.Mesh(new THREE.PlaneGeometry(W - 0.06, D - 0.06), fieldMat); sl.rotation.x = -Math.PI / 2; sl.position.y = y; field.add(sl);
-  }
-  // vertical slice through the middle, front to back, so the up/down gradient reads too
-  const vs = new THREE.Mesh(new THREE.PlaneGeometry(W - 0.06, DIM.bodyTop - DIM.floorY - 0.05), fieldMat); vs.position.set(0, (DIM.bodyTop + DIM.floorY) / 2, 0); field.add(vs);
-  field.visible = false;
-
   // ---- state ----
   const state = {
     t: { front: null, mid: null, back: null, out: null }, h: { front: null, mid: null, back: null, out: null },
-    fan1: 0, fan2: 0, rpm1: 0, rpm2: 0, flow1: 0, flow2: 0, heater: false, humid: false, tLo: 15, tHi: 30,
-    holo: false, airflow: true, fieldMode: -1,
+    fan1: 0, fan2: 0, rpm1: 0, rpm2: 0, flow1: 0, flow2: 0, heater: false, humid: false,
+    holo: false, flow: true, mode: 'rh', speed: 1,
   };
-  // ---- airflow particles: up from the floor vents, out through the fans ----
-  const N = 1600;
-  const pGeo = new THREE.BufferGeometry();
-  const pos = new Float32Array(N * 3), col = new Float32Array(N * 3), life = new Float32Array(N), tgt = new Uint8Array(N);
-  pGeo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); pGeo.setAttribute('color', new THREE.BufferAttribute(col, 3));
-  const dot = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'); const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.3, 'rgba(255,255,255,.5)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })();
-  const pts = new THREE.Points(pGeo, new THREE.PointsMaterial({ size: 0.012, map: dot, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
-  root.add(pts);
-  const outlets = [...TOP_FANS.map((p) => p.clone().setY(DIM.bodyTop)), BACK_FAN.clone().setZ(-D / 2 + 0.02)];
-  function spawn(i) {
-    const v = VENTS[i % 2], a = Math.random() * 6.28, r = Math.sqrt(Math.random()) * 0.05;
-    pos[i * 3] = v.x + Math.cos(a) * r; pos[i * 3 + 1] = v.y + Math.random() * 0.02; pos[i * 3 + 2] = v.z + Math.sin(a) * r;
-    life[i] = 0; tgt[i] = state.fan2 > 0 ? (Math.random() < share1() ? 3 : Math.floor(Math.random() * 3)) : 3;
+  const Qm3s = () => Math.max(1e-5, (state.flow1 + state.flow2) / 3600);
+
+  // ================= chamber model overlays =================
+  // Colour ramps (the same in GLSL and JS so labels, legend and volume agree).
+  //   humidity: dry amber → teal → deep blue;  temperature: blue → cyan → yellow → red.
+  const RAMP_GLSL = `
+    vec3 rampRH(float x){ x=clamp(x,0.,1.);
+      vec3 a=vec3(1.,.62,.18), b=vec3(.95,.9,.55), c=vec3(.1,.9,.8), d=vec3(.15,.45,1.), e=vec3(.45,.25,1.);
+      return x<.25?mix(a,b,x/.25):x<.5?mix(b,c,(x-.25)/.25):x<.75?mix(c,d,(x-.5)/.25):mix(d,e,(x-.75)/.25); }
+    vec3 rampT(float x){ x=clamp(x,0.,1.);
+      vec3 a=vec3(.12,.25,1.), b=vec3(0.,.9,1.), c=vec3(.95,.95,.3), d=vec3(1.,.55,.1), e=vec3(1.,.15,.15);
+      return x<.25?mix(a,b,x/.25):x<.5?mix(b,c,(x-.25)/.25):x<.75?mix(c,d,(x-.5)/.25):mix(d,e,(x-.75)/.25); }`;
+  const RAMPS = {
+    rh: [[1, 0.62, 0.18], [0.95, 0.9, 0.55], [0.1, 0.9, 0.8], [0.15, 0.45, 1], [0.45, 0.25, 1]],
+    t: [[0.12, 0.25, 1], [0, 0.9, 1], [0.95, 0.95, 0.3], [1, 0.55, 0.1], [1, 0.15, 0.15]],
+  };
+  const rampJS = (mode, x) => {
+    const r = RAMPS[mode]; x = Math.max(0, Math.min(1, x)) * 4; const i = Math.min(3, Math.floor(x)), f = x - i;
+    return new THREE.Color(...r[i].map((v, k) => v + (r[i + 1][k] - v) * f));
+  };
+
+  // Volume: ray-marched 3D texture of the solved field, with iso-shells and a sweeping scan plane.
+  const volMin = new THREE.Vector3(GEO.x0 + 0.003, GEO.y0 + 0.003, GEO.z0 + 0.003);
+  const volMax = new THREE.Vector3(GEO.x1 - 0.003, GEO.y1 - 0.003, GEO.z1 - 0.003);
+  const volUniforms = {
+    uTex: { value: null }, uMin: { value: volMin }, uMax: { value: volMax }, uMode: { value: 0 },
+    uTime: { value: 0 }, uScan: { value: 0.5 }, uDensity: { value: 1 },
+  };
+  const volMat = new THREE.ShaderMaterial({
+    uniforms: volUniforms, transparent: true, depthWrite: false, side: THREE.BackSide,
+    vertexShader: 'varying vec3 vW; void main(){ vec4 w=modelMatrix*vec4(position,1.); vW=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }',
+    fragmentShader: `
+      precision highp sampler3D;
+      uniform sampler3D uTex; uniform vec3 uMin, uMax; uniform float uMode, uTime, uScan, uDensity; varying vec3 vW;
+      ${RAMP_GLSL}
+      void main(){
+        vec3 ro = cameraPosition, rd = normalize(vW - cameraPosition);
+        vec3 t0 = (uMin - ro) / rd, t1 = (uMax - ro) / rd;
+        vec3 tmin = min(t0, t1), tmax = max(t0, t1);
+        float tn = max(max(tmin.x, tmin.y), max(tmin.z, 0.)), tf = min(min(tmax.x, tmax.y), tmax.z);
+        if (tf <= tn) discard;
+        const int STEPS = 96;
+        float dt = (tf - tn) / float(STEPS);
+        vec3 acc = vec3(0.); float a = 0.;
+        float jitter = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898,78.233))) * 43758.5453);
+        for (int i = 0; i < STEPS; i++) {
+          vec3 p = ro + rd * (tn + (float(i) + jitter) * dt);
+          vec3 uvw = (p - uMin) / (uMax - uMin);
+          float v = texture(uTex, uvw).r;
+          vec3 col = uMode < .5 ? rampRH(v) : rampT(v);
+          float f = fract(v * 10.), d = min(f, 1. - f);
+          float shell = 1. - smoothstep(0., .06, d);                     // iso-surfaces every 10 % of range
+          float hy = (p.y - uMin.y) / (uMax.y - uMin.y);
+          float scan = 1. - smoothstep(0., .012, abs(hy - uScan));         // the scan plane
+          float sa = (0.0045 + shell * 0.03 + scan * (0.12 + shell * 0.5)) * uDensity;
+          col *= 0.55 + shell * 0.8 + scan * 0.9;
+          acc += (1. - a) * sa * col; a += (1. - a) * sa;
+          if (a > .96) break;
+        }
+        gl_FragColor = vec4(acc / max(a, 1e-3), a);
+      }`,
+  });
+  const vol = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), volMat);
+  vol.scale.copy(volMax.clone().sub(volMin)); vol.position.copy(volMin.clone().add(volMax).multiplyScalar(0.5));
+  vol.visible = false; vol.renderOrder = 2; root.add(vol);
+
+  // Streamlines: traced through the solved velocity field. Light pulses travel along them at the real
+  // local air speed (1× = real time), so fast air through the holes and slow air in the chamber read directly.
+  const lineUniforms = { uTime: { value: 0 }, uQ: { value: 0.0167 }, uPeriod: { value: 1.5 }, uOn: { value: 1 } };
+  const lineMat = new THREE.ShaderMaterial({
+    uniforms: lineUniforms, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    vertexShader: `attribute float tt; attribute float spd; attribute float wgt; varying float vT; varying float vS; varying float vWg;
+      void main(){ vT=tt; vS=spd; vWg=wgt; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
+    fragmentShader: `uniform float uTime, uQ, uPeriod, uOn; varying float vT; varying float vS; varying float vWg;
+      void main(){
+        float t = vT / uQ;                                    // real travel time to here, s
+        float a = fract((uTime - t) / uPeriod);
+        float pulse = exp(-a * 9.);                           // comet head with a tail behind it
+        float sp = vS * uQ;                                   // m/s
+        vec3 slow = vec3(.1,.55,.7), fast = vec3(.85,1.,1.);
+        vec3 c = mix(slow, fast, clamp(sp / .6, 0., 1.));
+        gl_FragColor = vec4(c * (0.22 + pulse * 1.6) * vWg * uOn, 1.);
+      }`,
+  });
+  const lines = new THREE.LineSegments(new THREE.BufferGeometry(), lineMat); lines.renderOrder = 3; root.add(lines);
+  const plenumLines = new THREE.LineSegments(new THREE.BufferGeometry(), lineMat); plenumLines.renderOrder = 3; root.add(plenumLines);
+
+  let grid = null, sampV = null;
+  function buildStreamlines(G) {
+    const { nx, ny, nz, hx, hy, hz } = G;
+    const at = (f) => (x, y, z) => {
+      const fi = (x - GEO.x0) / hx - 0.5, fj = (y - GEO.y0) / hy - 0.5, fk = (z - GEO.z0) / hz - 0.5;
+      const i0 = Math.max(0, Math.min(nx - 2, Math.floor(fi))), j0 = Math.max(0, Math.min(ny - 2, Math.floor(fj))), k0 = Math.max(0, Math.min(nz - 2, Math.floor(fk)));
+      const tx = Math.max(0, Math.min(1, fi - i0)), ty = Math.max(0, Math.min(1, fj - j0)), tz = Math.max(0, Math.min(1, fk - k0));
+      let s = 0, w = 0;
+      for (let a = 0; a < 2; a++) for (let b = 0; b < 2; b++) for (let c = 0; c < 2; c++) {
+        const n = i0 + a + nx * (j0 + b + ny * (k0 + c)); if (G.solid[n]) continue;
+        const ww = (a ? tx : 1 - tx) * (b ? ty : 1 - ty) * (c ? tz : 1 - tz); s += ww * f[n]; w += ww;
+      }
+      return w > 1e-6 ? s / w : 0;
+    };
+    const ux = at(G.vx), uy = at(G.vy), uz = at(G.vz);
+    sampV = (x, y, z) => [ux(x, y, z), uy(x, y, z), uz(x, y, z)];
+    const pos = [], tt = [], spd = [], wgt = [];
+    const ds = 0.006;
+    for (const [cx, cz] of GEO.holes) {
+      for (const [r, n] of [[0.012, 5], [0.03, 9], [0.048, 13]]) for (let q = 0; q < n; q++) {
+        const ang = (q / n) * Math.PI * 2 + r * 40;
+        let p = [cx + Math.cos(ang) * r, GEO.y0 + 0.004, cz + Math.sin(ang) * r], time = 0;
+        let v = sampV(...p), sp = Math.hypot(...v);
+        for (let step = 0; step < 900; step++) {
+          if (sp < 1e-4) break;
+          const mid = p.map((c, i) => c + (v[i] / sp) * ds * 0.5);
+          const vm = sampV(...mid), sm = Math.hypot(...vm); if (sm < 1e-4) break;
+          const np = p.map((c, i) => c + (vm[i] / sm) * ds);
+          const nv = sampV(...np), ns = Math.hypot(...nv);
+          const nt = time + ds / sm;
+          pos.push(...p, ...np); tt.push(time, nt); spd.push(sp, ns); wgt.push(1, 1);
+          p = np; v = nv; sp = ns; time = nt;
+          if (p[1] > GEO.y1 - 0.003) break;
+          if (p[0] < GEO.x0 || p[0] > GEO.x1 || p[2] < GEO.z0 || p[2] > GEO.z1) break;
+        }
+      }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('tt', new THREE.Float32BufferAttribute(tt, 1)); g.setAttribute('spd', new THREE.Float32BufferAttribute(spd, 1)); g.setAttribute('wgt', new THREE.Float32BufferAttribute(wgt, 1));
+    lines.geometry.dispose(); lines.geometry = g;
+    lines.userData.exitTime = Math.max(...tt);  // unit-Q travel time (for the legend)
   }
-  const share1 = () => { const f1 = state.flow1, f2 = state.flow2; return f1 + f2 > 0 ? f1 / (f1 + f2) : 1; };
-  for (let i = 0; i < N; i++) { spawn(i); pos[i * 3 + 1] += Math.random() * (DIM.bodyTop - DIM.floorY); life[i] = Math.random(); }
+
+  // Plenum: from the two board holes to the four fans. Speeds from continuity: each branch carries its
+  // fan's share of Q through the 40 mm gap (stream about 120 mm wide), then the fan opening.
+  let plenumShare = -1;
+  function buildPlenum() {
+    const f1 = state.flow1 + state.flow2 > 0 ? state.flow1 / (state.flow1 + state.flow2) : 1;
+    if (Math.abs(f1 - plenumShare) < 0.03) return; plenumShare = f1;
+    const yP = (GEO.plenum.y0 + GEO.plenum.y1) / 2, gap = GEO.plenum.y1 - GEO.plenum.y0;
+    const targets = [...TOP_FANS.map((p) => ({ p: [p.x, GEO.plenum.y1 + 0.03, p.z], share: (1 - f1) / 3, area: Math.PI * 0.055 ** 2 })),
+      { p: [BACK_FAN.x, yP, -D / 2 - 0.01], share: f1, area: Math.PI * 0.019 ** 2 }];
+    const pos = [], tt = [], spd = [], wgt = [];
+    for (const [hx, hz] of GEO.holes) for (const tg of targets) {
+      if (tg.share < 0.002) continue;
+      const qb = tg.share / 2;                       // per hole, unit Q
+      const vGap = qb / (gap * 0.12), vHole = 0.5 / (Math.PI * GEO.holeR ** 2), vFan = (tg.share / 1) / tg.area;
+      for (let s = -1; s <= 1; s++) {
+        const off = s * 0.018;
+        const pts = [[hx + off, GEO.y1 - 0.005, hz + off], [hx + off, yP, hz + off], [(hx + tg.p[0]) / 2 + off, yP, (hz + tg.p[2]) / 2], [tg.p[0] + off * 0.5, yP, tg.p[2] + (tg.p === targets[3].p ? 0 : off * 0.5)], tg.p];
+        const curve = new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(...p)), false, 'centripetal');
+        const P = curve.getPoints(60); let time = 0;
+        for (let i = 0; i < P.length - 1; i++) {
+          const a = P[i], b = P[i + 1], y = a.y, last = i > P.length - 8;
+          const v = y < GEO.plenum.y0 ? vHole : last ? vFan : vGap;
+          const nt = time + a.distanceTo(b) / v;
+          pos.push(a.x, a.y, a.z, b.x, b.y, b.z); tt.push(time, nt); spd.push(v, v);
+          const w = 0.35 + Math.min(1, tg.share * 3) * 0.65; wgt.push(w, w); time = nt;
+        }
+      }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('tt', new THREE.Float32BufferAttribute(tt, 1)); g.setAttribute('spd', new THREE.Float32BufferAttribute(spd, 1)); g.setAttribute('wgt', new THREE.Float32BufferAttribute(wgt, 1));
+    plenumLines.geometry.dispose(); plenumLines.geometry = g;
+  }
+
+  // The solver runs in a worker: flow once, then the sensor-calibrated fields on every update.
+  let model = null, worker = null, pending = false, lastKey = '';
+  const tex = { rh: null, t: null }, ranges = { rh: [0, 100], t: [0, 30] };
+  function makeTex(f, lo, hi) {
+    const { nx, ny, nz } = grid, d = new Uint8Array(nx * ny * nz);
+    for (let n = 0; n < d.length; n++) d[n] = Math.max(0, Math.min(255, Math.round(((f[n] - lo) / (hi - lo)) * 255)));
+    const t = new THREE.Data3DTexture(d, nx, ny, nz);
+    t.format = THREE.RedFormat; t.type = THREE.UnsignedByteType; t.minFilter = t.magFilter = THREE.LinearFilter;
+    t.wrapS = t.wrapT = t.wrapR = THREE.ClampToEdgeWrapping; t.unpackAlignment = 1; t.needsUpdate = true; return t;
+  }
+  // Colour range from the 3rd to 97th percentile: the inlet jets carry ambient air and would
+  // otherwise squash the gradients inside the chamber into one colour.
+  const span = (f, minSpan) => {
+    const a = Float32Array.from(f).sort(), lo0 = a[Math.floor(a.length * 0.03)], hi0 = a[Math.floor(a.length * 0.97)];
+    const c = (lo0 + hi0) / 2, s = Math.max(minSpan, hi0 - lo0) * 1.05; return [c - s / 2, c + s / 2];
+  };
+  try {
+    worker = new Worker(new URL('./flow.worker.js', import.meta.url), { type: 'module' });
+    worker.onmessage = (e) => {
+      const m = e.data;
+      if (m.type === 'grid') { grid = m; buildStreamlines(m); buildPlenum(); pending = false; sendUpdate(true); }
+      if (m.type === 'field') {
+        pending = false;
+        if (!m.ok) { model = null; vol.visible = false; emit(); return; }
+        model = m;
+        ranges.rh = span(m.RH, 4); ranges.t = span(m.T, 1.5);
+        tex.rh?.dispose(); tex.t?.dispose();
+        tex.rh = makeTex(m.RH, ...ranges.rh); tex.t = makeTex(m.T, ...ranges.t);
+        applyMode(); emit();
+        if (lastKey === 'stale') sendUpdate(true);
+      }
+    };
+    worker.postMessage({ type: 'init' }); pending = true;
+  } catch (e) { console.warn('flow model unavailable', e); }
+  function sendUpdate(force) {
+    if (!grid || !worker) return;
+    const key = JSON.stringify([state.t, state.h, state.heater, Math.round(Qm3s() * 36000)]);
+    if (!force && key === lastKey) return;
+    if (pending) { lastKey = 'stale'; return; }
+    lastKey = key; pending = true;
+    const pos = Object.fromEntries(['front', 'mid', 'back'].map((k) => [k, { x: SENSORS[k].x, y: SENSORS[k].y, z: SENSORS[k].z }]));
+    worker.postMessage({ type: 'update', t: state.t, h: state.h, heater: state.heater, Q: Qm3s(), pos });
+  }
+  function applyMode() {
+    const m = state.mode;
+    vol.visible = !!model && m !== 'off';
+    if (vol.visible) { volUniforms.uTex.value = tex[m]; volUniforms.uMode.value = m === 'rh' ? 0 : 1; }
+  }
+  function emit() {
+    const Q = Qm3s(), A = Math.PI * GEO.holeR ** 2;
+    const crossA = (GEO.x1 - GEO.x0) * (GEO.z1 - GEO.z0), vol_ = crossA * (GEO.y1 - GEO.y0);
+    opts.onModel?.({
+      ok: !!model, mode: state.mode, range: ranges[state.mode], ramp: RAMPS[state.mode],
+      fit: model ? (state.mode === 't' ? model.fitT : model.fitH) : null, fitT: model?.fitT, fitH: model?.fitH, check: model?.check,
+      q_m3h: Q * 3600, v_hole: Q / (2 * A), v_chamber: Q / crossA, renewal_s: vol_ / Q,
+      transit_s: lines.userData.exitTime ? lines.userData.exitTime / Q : null, speed: state.speed,
+    });
+  }
+  const sampleModel = (k, p) => {
+    if (!model || !grid) return null;
+    const c = model.check?.[k]; return c ? (state.mode === 't' ? c.t : c.h) : null;
+  };
 
   // ---- holographic mode: wood turns to glass with glowing edges ----
   const edgeMat = new THREE.LineBasicMaterial({ color: 0x3fe0b8, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false });
@@ -432,22 +606,7 @@ export function createBox(canvas, opts = {}) {
   }
   new ResizeObserver(resize).observe(canvas); resize();
 
-  const colTmp = new THREE.Color();
-  const tColor = (v) => {
-    if (v == null) return colTmp.set(0x4a5a58);
-    const x = Math.max(0, Math.min(1, (v - state.tLo + 4) / (state.tHi - state.tLo + 8)));
-    return x < 0.5 ? colTmp.setRGB(0.05 + x * 0.1, 0.35 + x * 1.2, 1 - x * 0.3) : colTmp.setRGB((x - 0.5) * 2, 0.95 - (x - 0.5) * 1.2, 0.7 - (x - 0.5) * 1.1);
-  };
   const tmpV = new THREE.Vector3();
-  function idwT(x, y, z) {
-    let ws = 0, v = 0;
-    for (const k of ['front', 'mid', 'back']) {
-      const val = state.t[k]; if (val == null) continue;
-      const d = SENSORS[k].distanceTo(tmpV.set(x, y, z)) + 0.02, w = 1 / (d * d * d); ws += w; v += w * val;
-    }
-    return ws ? v / ws : null;
-  }
-
   const clock = new THREE.Clock();
   let raf = 0, visible = true;
   new IntersectionObserver(([e]) => { visible = e.isIntersecting; if (visible && !raf) loop(); }).observe(canvas);
@@ -467,36 +626,18 @@ export function createBox(canvas, opts = {}) {
     padMat.emissiveIntensity += (glow - padMat.emissiveIntensity) * Math.min(1, dt * 2);
     for (const v of ventMeshes) v.material.emissiveIntensity = 0.15 + Math.min(1, (state.flow1 + state.flow2) / 80) * (0.5 + 0.3 * Math.sin(time * 4));
     relayLeds[0].material.color.set(state.heater ? 0xff2a2a : 0x331111);
-    // particles
-    pts.visible = state.airflow;
-    if (state.airflow) {
-      const flow = state.flow1 + state.flow2, speed = 0.05 + Math.min(1.5, flow / 60) * 0.35;
-      for (let i = 0; i < N; i++) {
-        const ix = i * 3; let x = pos[ix], y = pos[ix + 1], z = pos[ix + 2];
-        const o = outlets[tgt[i]];
-        const h = (y - DIM.floorY) / (o.y - DIM.floorY);
-        // rise, drift toward the outlet more strongly near the top, a little swirl around the meat
-        const pull = Math.pow(Math.max(0, h), 2.2) * 2.4;
-        let vx = (o.x - x) * pull + Math.sin(time * 1.3 + i) * 0.03, vz = (o.z - z) * pull + Math.cos(time * 1.1 + i * 0.7) * 0.03;
-        let vy = 1;
-        if (state.heater && y < DIM.trayY + 0.1) vy += 0.6;           // warm air lifts off the trays
-        x += vx * speed * dt; y += vy * speed * dt; z += vz * speed * dt;
-        x = Math.max(-W / 2 + 0.03, Math.min(W / 2 - 0.03, x)); z = Math.max(-D / 2 + 0.02, Math.min(D / 2 - 0.03, z));
-        pos[ix] = x; pos[ix + 1] = y; pos[ix + 2] = z; life[i] += dt;
-        if (y > o.y - 0.01 || (tgt[i] === 3 && Math.abs(z - o.z) < 0.02 && y > o.y - 0.03) || life[i] > 14) spawn(i);
-        const c = tColor(idwT(x, y, z)); const fade = Math.min(1, life[i] * 2);
-        col[ix] = c.r * fade; col[ix + 1] = c.g * fade; col[ix + 2] = c.b * fade;
-      }
-      pGeo.attributes.position.needsUpdate = true; pGeo.attributes.color.needsUpdate = true;
-    }
-    // field
-    fieldUniforms.uTime.value = time;
+    // model overlays
+    volUniforms.uTime.value = time; volUniforms.uScan.value = 0.5 + 0.5 * Math.sin(time * 0.35);
+    lineUniforms.uTime.value += dt * state.speed; lineUniforms.uQ.value = Qm3s();
+    lines.visible = plenumLines.visible = state.flow;
     // holo edges follow their meshes (doors and lid move)
     if (edges.visible) for (const e of edges.children) { e.userData.src.updateWorldMatrix(true, false); e.matrix.copy(e.userData.src.matrixWorld); }
     // sensors pulse, halos face the camera, HTML labels follow
     const rect = canvas.getBoundingClientRect();
     for (const [k, n] of Object.entries(sensorNodes)) {
-      const c = tColor(state.t[k]); n.core.material.color.copy(c); n.halo.material.color.copy(c);
+      const v = state.mode === 't' ? state.t[k] : state.h[k], rg = ranges[state.mode === 't' ? 't' : 'rh'];
+      const c = v == null ? new THREE.Color(0x4a5a58) : rampJS(state.mode === 't' ? 't' : 'rh', (v - rg[0]) / (rg[1] - rg[0]));
+      n.core.material.color.copy(c); n.halo.material.color.copy(c);
       const s = 1 + 0.25 * Math.sin(time * 3 + k.length); n.halo.scale.setScalar(s); n.halo.material.opacity = 0.9 - (s - 1) * 2;
       n.halo.lookAt(camera.position);
       const el = labels[k];
@@ -516,14 +657,11 @@ export function createBox(canvas, opts = {}) {
   return {
     update(s) {
       Object.assign(state, s);
-      if (s.t) {
-        const lo = state.tLo, hi = state.tHi;
-        const n = (v) => (v == null ? 0.5 : (v - lo + 4) / (hi - lo + 8));
-        const nh = (v) => (v == null ? 0.5 : v / 100);
-        const f = state.fieldMode === 1 ? nh : n, src = state.fieldMode === 1 ? state.h : state.t;
-        fieldUniforms.sv.value.set(f(src.front), f(src.mid), f(src.back));
-      }
+      buildPlenum(); sendUpdate(false); emit();
     },
+    setMode(m) { state.mode = m; applyMode(); emit(); },   // 'rh' | 't' | 'off'
+    setFlow(on) { state.flow = on; },
+    setSpeed(x) { state.speed = x; emit(); },
     setDoors(open) { for (const d of doors) d.target = open ? 1 : 0; },
     setLid(open) { lidState.target = open ? 1 : 0; },
     setHolo(on) {
@@ -532,16 +670,12 @@ export function createBox(canvas, opts = {}) {
         m.transparent = on; m.opacity = on ? 0.13 : 1; m.depthWrite = !on;
         m.color.copy(on ? new THREE.Color(0x7fffe0) : color); m.needsUpdate = true;
       }
-      glass.opacity = on ? 0.08 : 0.35;
+      glass.opacity = on ? 0.05 : 0.16;
       bloom.strength = on ? 0.9 : 0.55;
-    },
-    setAirflow(on) { state.airflow = on; },
-    setField(mode) {  // -1 off, 0 temperature, 1 humidity
-      state.fieldMode = mode; field.visible = mode >= 0; fieldUniforms.uMode.value = mode; this.update({ t: state.t });
     },
     focus(what) {
       const views = {
-        front: [[0, 0.62, 1.9], [0, 0.5, 0]], inside: [[0.55, 0.65, 0.95], [0, 0.45, 0]],
+        front: [[0, 0.62, 1.9], [0, 0.5, 0]], inside: [[0.7, 0.8, 1.35], [0, 0.45, 0]],
         top: [[0.35, 1.75, 0.55], [0, topY, 0]], back: [[-1.2, 1.1, -1.4], [0, 0.6, 0]], hero: [[1.35, 1.05, 1.75], [0, 0.55, 0]],
       };
       const v = views[what]; if (!v) return;
@@ -555,6 +689,6 @@ export function createBox(canvas, opts = {}) {
       };
       step();
     },
-    idwT,
+    sampleModel,
   };
 }

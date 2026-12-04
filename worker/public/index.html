@@ -39,6 +39,13 @@
           <div class="hud-big num" id="h-t">–<small>°C</small></div>
           <div class="hud-rh num" id="h-h">–<small> %RH</small></div>
           <div class="hud-sub" id="h-sub">Waiting for the box…</div>
+          <div class="legend3d" id="legend3d">
+            <div class="lg-t" id="lg-title">Relative humidity · modelled field</div>
+            <div class="lg-bar" id="lg-bar"></div>
+            <div class="lg-r num"><span id="lg-lo">–</span><span id="lg-mid">–</span><span id="lg-hi">–</span></div>
+            <div class="lg-s num" id="lg-fit">Solving chamber flow…</div>
+            <div class="lg-s num" id="lg-flow"></div>
+          </div>
         </div>
         <div class="hud hud-tr">
           <div class="ring" id="ring">
@@ -66,12 +73,13 @@
           <button class="chip" data-view="top">Top box</button>
           <button class="chip" data-view="back">Back</button>
           <span class="chip sep">|</span>
-          <button class="chip" data-tog="holo">Holo</button>
-          <button class="chip on" data-tog="doors">Doors</button>
+          <span class="seg"><button class="chip on" data-mode="rh">Humidity</button><button class="chip" data-mode="t">Temperature</button><button class="chip" data-mode="off">Off</button></span>
+          <span class="chip sep">|</span>
+          <button class="chip on" data-tog="flow">Airflow</button>
+          <button class="chip" data-tog="fast" title="Speed of the light pulses: real time or 5x faster">1× real time</button>
+          <button class="chip" data-tog="holo">X-ray</button>
+          <button class="chip" data-tog="doors">Doors</button>
           <button class="chip" data-tog="lid">Lid</button>
-          <button class="chip on" data-tog="airflow">Airflow</button>
-          <button class="chip" data-field="0">Heat map</button>
-          <button class="chip" data-field="1">Humidity map</button>
         </div>
       </div>
 

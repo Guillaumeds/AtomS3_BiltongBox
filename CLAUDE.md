@@ -12,3 +12,6 @@
   deployed by the `cloudflare` job on `main`. Session schedule logic and physics live in `worker/src/model.js`
   (the firmware only applies the one-line plan it gets back from `/api/ingest`). Run `cd worker && npm test`.
 - The 3D cabinet is procedural (`worker/public/box3d.js`), redrawn from the scans; no model files.
+  Air model: `worker/public/flow.js` (potential flow + advection-diffusion on a 19 mm grid, run in
+  `flow.worker.js`), calibrated to the three inside sensors. Air path: 2 floor vents → chamber → 2 holes
+  in a board 40 mm under the cabinet top → plenum → 40 mm back fan + 3×120 mm fans in the top box.
