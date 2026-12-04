@@ -141,6 +141,8 @@ Heater PSU 12V+ ──► 15 A fuse ──► thermal cut-off (≥ 15 A, e.g. KS
 Heater PSU 0V   ─────────────────────────────────────────────────────────────────────► heater pads −
 ```
 
+- **Fitted PSU:** generic 12 V 30 A (360 W) fan-cooled LED supply ("tempo di saldi", no datasheet, no inrush figure).
+  It runs at about a third of its rating for the 120 W pads. Mount it outside the cabinet (the cabinet air is humid).
 - **Relay load:** the PSU's mains input is only ~0.6 A AC at 120 W, well inside 250 V / 10 A.
 - ⚠ **Inrush:** a switch-mode PSU draws a short current spike (often 30–60 A for under 1 ms) each time
   it's switched on. That's above the relay's 16 A instantaneous rating, and over many cycles it can weld the contacts shut,
