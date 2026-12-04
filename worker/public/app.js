@@ -178,7 +178,7 @@ function showModel(m) {
   const [lo, hi] = m.range;
   $('#lg-lo').textContent = `${f1(lo, 1)}${unit}`; $('#lg-mid').textContent = `${f1((lo + hi) / 2, 1)}`; $('#lg-hi').textContent = `${f1(hi, 1)}${unit}`;
   $('#lg-fit').innerHTML = m.ok && m.fit
-    ? `Fitted to 3 inside sensors ± <b>${f1(m.fit.rms, 2)} ${m.mode === 't' ? '°C' : 'g/m³'}</b> · mixing K <b>${m.fit.K.toExponential(1)}</b> m²/s · source: ${m.mode === 't' ? m.fit.source : 'meat zone'}`
+    ? `Matches the 3 inside sensors exactly · physics-only fit off by <b>${f1(m.fit.rms, 2)} ${m.mode === 't' ? '°C' : 'g/m³'}</b> · mixing K <b>${m.fit.K.toExponential(1)}</b> m²/s · source: ${m.mode === 't' ? m.fit.source : 'meat zone'}`
     : 'Needs 2+ inside sensors and the ambient sensor';
   $('#lg-flow').innerHTML = m.q_m3h > 0.05
     ? `Q <b>${f1(m.q_m3h, 0)} m³/h</b> · vents <b>${f1(m.v_hole, 2)} m/s</b> · chamber <b>${f1(m.v_chamber * 100, 1)} cm/s</b><br>transit <b>${f1(m.transit_s, 0)} s</b> · air renewed every <b>${f1(m.renewal_s, 0)} s</b>`
