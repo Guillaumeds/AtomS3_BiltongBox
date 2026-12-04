@@ -1,122 +1,96 @@
-# Control plan: lowest temperature for the target humidity, most even box
+# Control plan: hold target humidity, lowest temperature, most even box
 
-Research notes: `research_notes/Heat and airflow humidity model/` (heat and moisture balance, experiment design,
-homogeneity, heater relay). [S] = sourced, [E] = engineering estimate or derivation, to be checked against the box's data.
+Settings the user gives: **day RH target, night RH target, maximum temperature, fan 1 minimum, fan 2 minimum.**
+No temperature targets. Fans never go below their minimums.
 
-## 1. The physics the controller works with
+Research behind this: `research_notes/Humidity control full papers/` (five notes; each lists the documents read in
+full). Tags: [S] = from a document read in full, [C] = our own calculation (code in `cabinet_physics_code/`),
+[E] = estimate, to be checked against this run's data.
 
-Moisture balance (steady state), drying rate E (g/h), extract airflow Q (m³/h):
+## 1. What the physics says about this box
 
-    AH_in = AH_amb + E / Q                                  [S, standard mass balance]
+All 7 holes are Ø120 mm (fan 1 has its own Ø40 mm hole), so the fans run close to their free-air flow. [C]
 
-Heat balance, heater power P (W), cabinet loss UA (W/K):
+| | Value | Tag |
+|---|---|---|
+| Chamber airflow, fan 2 at 20 % / 50 % / 100 % | ~36 / 85 / 169 m³/h (live site showed 34 m³/h at 20 %) | [C] |
+| Fan 1 (40 mm) adds | ~+10 % flow at fan-2 minimum, ~0 at full speed | [C] |
+| Air renewed every | 3–18 s: inside humidity follows AH_in = AH_amb + E/Q almost instantly | [C] |
+| Cabinet heat loss UA | ~7.5 W/K, glass doors are 35 % of it | [C] |
+| Temperature rise at 120 W | 8.5 K at 20 m³/h, 3 K at 100, 1.3 K at 250 | [C] |
+| Heater → RH | about −0.15 %RH per W, settles in ~5 min (trays) with a 20–30 min tail (walls) | [C] |
+| Fan up, heater fixed | RH goes **up** (box cools) unless the meat is very wet (E ≳ 30 g/h) | [C] |
+| Spread between sensors | ~1–3 K (4–10 %RH) at minimum fans, ~1 K (3.5 %RH) at full fan 2 | [E] |
+| Buoyancy dominates | below ~90 m³/h (heater plume, cold glass) | [C] |
+| Drying rate, 2 kg | ~24 g/h/kg first 12 h, 13 next 12 h, 6 on day 2, ~1 after: most water leaves on day 1 | [S Jones 2017, rates C] |
 
-    P = (ρ·cp·Q + UA)·(T_in − T_amb) + L·E                  [S, standard]
-    ρ·cp·Q ≈ 0.335 W/K per m³/h,  UA ≈ 5–9 W/K [E],  L·E ≈ 0.68 W per g/h
+Consequences:
 
-Required inside temperature for target RH_t: solve AH_sat(T_req)·RH_t = AH_in (Magnus).
+1. **The heater is the humidity actuator.** It acts in minutes with a reliable sign. The fans are not: their effect
+   on RH changes sign with the drying rate. [C; matches the livestock-house rule: ventilation removes moisture,
+   heat holds temperature, S Purdue AE-96, MSU E-1760]
+2. **More airflow = lower temperature for the target and a more even box,** but the temperature gain is small
+   (0.4–4 K from minimum to full fans) and it costs 2–3× the heat. The limit is the 120 W heater. [C]
+   So the best point is **the highest airflow the heater can sustain**, which also gives the most even box. [C, matches
+   control-structure note]
+3. **Ambient limits:** humid and cold ambient (e.g. 10 °C/80 %) can need more than 120 W even at minimum fans.
+   Dry ambient (e.g. 25 °C/50 %) gives a box below target even unheated at minimum fans. Nothing can humidify:
+   the box reports it. [C]
+4. Late in the run the meat gives off little water, so the same RH needs less heat and the fans can run faster.
 
-- More airflow → lower AH_in → **lower required temperature**, but more heater power to hold it.
-- As Q → ∞, T_req → **T_floor**, set by ambient AH / RH_t only. Target unreachable if T_floor > max temperature.
-- With the 120 W heater there is a **maximum airflow the heater can sustain** at T_req. The lowest reachable
-  temperature is at that airflow, not at maximum fan speed. [E]
+## 2. Controller (firmware, every 10 s)
 
-Worked examples (E = 20 g/h, ~2 kg meat mid-run, target 55 % RH) [E]:
+Structure: **mid-ranging** (valve-position control) [S Skogestad 2023 §3.8; Hägglund 2021]. A fast loop holds RH with
+the heater; a slow loop moves the fans so the heater sits at a chosen working level. This is the user's idea (push the
+fans up while the temperature comes down), made continuous.
 
-| Ambient | T_floor | Best point found | Notes |
-|---|---|---|---|
-| 15 °C / 70 % | 19.0 °C | ~13 m³/h, ~22 °C, ~90 W | 60 m³/h would need ~140 W: unreachable |
-| 22 °C / 60 % | — | ~19 m³/h, ~25 °C, ~54 W | easy |
-| 10 °C / 80 % | — | unreachable at 20 m³/h (125 W) | needs less airflow or a bigger heater |
+**Loop 1, RH → heater (fast).**
+- PI on the inside-average RH error → heater power 0–100 %.
+- Tuning from the box's own numbers with SIMC [S Skogestad 2003]: plant gain k ≈ −0.15 %RH/W, τ ≈ 5 min, delay ~1 min,
+  τc = 5 min → Kc ≈ 6 %duty per %RH, τI ≈ 5 min. To be retuned from the run.
+- Heater power is time-proportioned on the relay: **6 min period**, on and off times ≥ 30 s (≤ 240 switches/day; relay
+  life is discussed in research_notes/Heat and airflow humidity model/heater_relay.md).
+- Anti-windup by back-calculation [S Åström & Murray]. Hard cut at max temperature (min-selector, takes priority).
+- Feedforward from ambient: start duty = P_req from the heat/moisture balance with the last drying-rate estimate,
+  × 0.8 [S Skogestad: feedforward only helps if the gain is within 2×].
 
-The drying rate E falls over the session (≈7 g/h/kg average, 1–3 g/h/kg at the end [S, derived from biltong
-weight-loss timelines]), so the same RH needs **less heat later**: the sweet spot moves during the run.
+**Loop 2, fans ← heater duty (slow, every 15 min).**
+- Target: heater duty about **60 %** (headroom for night cooling and disturbances).
+- Duty < 45 % for 15 min → fan 2 **+5 %** (more flow, lower temperature, more even).
+- Duty > 80 % for 15 min, or the heater pinned at 100 % → fan 2 **−5 %**, down to its minimum.
+- Dead band in between: no change. That avoids the stick-slip cycling the sources warn about. [S Skogestad, Hägglund]
+- Fan 2 changes only one step per 15 min, so loop 1 settles (≥4× slower) in between. [S Skogestad: separation 4–10×]
 
-Measuring E: E = Q·(AH_in − AH_amb) + V·dAH/dt. Each reading is only good to about ±35 %, mostly because Q
-is uncertain. Daily totals checked against the meat's weight loss are good to ±10–20 %. [E]
+**Fan split (fan 1).** Fan 1 hardly changes the flow, so it is used only to shape the flow at the back. Most of the
+time it sits at its minimum. Every 6 h there is a **90 min block at fan 1 = 100 %**, and the sensor spread is compared
+with the 90 min before it. This gives about 24 paired trials in 6 days for the analysis. [S step-and-compare;
+continuous extremum seeking would need weeks: Dewasme 2025]
 
-## 2. Evenness (homogeneity)
+**Status reported to the site:** `ok` · `humid ambient: heater at max` · `dry ambient: below target with heater off`
+· `max temperature`.
 
-- At the box's real airflow (~15–65 m³/h) the **heater plume and the cold glass shape the flow as much as the fans do**.
-  The Archimedes number (Ar), the ratio of buoyancy to fan-driven flow, is about 7–60. Fan-driven flow only
-  takes over below Ar ≈ 0.1, around 400 m³/h, which the box can't reach. [E, thresholds S]
-- Glass door: about 20 W of loss, and the glass surface sits about 5 K below the air → a cold, damp **front-low** zone. [E]
-- RH spread is mostly temperature spread: at 75 % RH, 1 K ≈ 5 % RH. **Judge evenness by the temperature spread (σT) and
-  the absolute-humidity spread (σAH)**, not by RH. [S: Vaisala, AH near uniform]
-- Commercial climate chambers: uniformity ±1–2 °C, ±2.5–3 % RH (half-ranges). [S]
-- More airflow → smaller temperature rise and smaller spread: ΔT = P/(ρ·cp·Q), with diminishing returns. [S]
-- Fan split: the 40 mm back fan probably pulls mostly through the nearer hole. Its best share has to be **learned**. [E]
+**Day/night:** only the RH target changes, ramped at ≤ 5 %RH per hour so the loops don't jump.
 
-Spread cost used everywhere:
+## 3. Logged every minute (for the next model)
 
-    J_spread = σT/1 °C + σAH/0.5 g·m⁻³        (σ = max − min over the 3 inside sensors, after offset calibration)
+Already logged: all sensors, fan speeds and rpm, heater. Added: heater duty %, relay switch count, loop-2 fan
+target, fan-1 trial flag, controller status, RH target in force. The site computes per minute: airflow estimate,
+drying rate E = Q·(AH_in − AH_amb), T and AH spread. The meat is weighed once a day and entered in the diary.
 
-## 3. Heater switching (answer to "what is the 2 min thing")
+## 4. After the run
 
-The current firmware stops relay 1 coming back on within 2 min of switching off. The heater's 12 V supply draws
-a **50–60 A pulse** for a few milliseconds each time it is switched on (Mean Well LRS-150-12 datasheet: 60 A cold start at
-230 V) [S]. That is what wears and welds relay contacts [S: Omron]. The limiter in the supply only works when cold, so
-quick re-switching is worse [S]. The 2 min figure itself has **no source**: it was a cautious choice.
+From the log: fit UA, the real airflow per fan setting, the heater → RH gain and time constants, and the drying
+curve E(t) checked against the weights. Then the spread as a function of airflow, fan-1 trials and ambient.
+Retune loop 1 and loop 2, choose the fan-1 policy, then decide on the next steps (MOSFET heater, model-based
+feedforward).
 
-Relay life is about 100 000 operations at its rated resistive load (closest datasheet, Hongfa HF32F) [S], fewer with
-inrush [E]. Cycling every 2 min = ~0.4 years; every 10 min = ~2 years; hysteresis control (≤50 on/day) = 5+ years. [E]
+## 5. Sources and limits
 
-Decision:
-- **Software now:** the lockout is cut to **30 s** (it only stops chatter); heater control by hysteresis, so normally
-  ≤ 30–50 switches a day. Log the switch count.
-- **Hardware upgrade (recommended, ~£5):** keep the 12 V supply always on and **switch the pads' 12 V side with a
-  logic-level MOSFET module** driven by a free AtomS3 pin. This allows proportional heating (PWM) with no wear.
-  Relay 1 then only isolates the supply as a safety cut-off, together with the thermal cut-off.
-
-## 4. Controller (what you set: target RH, max temperature, min fan 1, min fan 2)
-
-1. **RH loop, via temperature:** a slow PI loop moves the inside **temperature setpoint** (between ambient + 0.5 °C and
-   max temperature) to hold target RH. The heater follows that setpoint. This finds "the lowest temperature for
-   target RH" at whatever airflow is running.
-2. **Airflow:** total airflow and the fan-1/fan-2 split are the free choices. Phase A (below) explores them; later
-   phases use the learned best point.
-3. **Ambient-limited:** if RH is still too high at max temperature, increase airflow. If it is still too high, show
-   "limited by ambient" (T_floor > max). If RH is too low at the fan minimums with the heater off, show "too dry: ambient".
-4. Safety layer (unchanged, on the device): max-temperature cut-out, sensor plausibility checks, offline fallback.
-
-## 5. Session 1: 6-day learning run
-
-Your staircase idea, kept but made fit for model fitting. The staircase confounds every step with time
-(the meat dries, day/night ambient), only moves one way, and only lands on the boundary [S: DOE literature].
-Changes:
-
-- RH is **always held by loop 1**. So every step answers "what temperature holds target RH at this airflow?",
-  which is exactly the quantity wanted, and RH stays in spec throughout.
-- Airflow steps go **up and down**, in a shuffled order, in day and night blocks.
-- A **reference point** (e.g. fan 1 100 %, fan 2 30 %) is revisited every 6th step to measure the drift (meat drying,
-  ambient).
-- Dwell **60–90 min** per step: the last 25 min are averaged. Settled when RH slope < 0.3 %/10 min and T slope < 0.1 °C/10 min.
-  [E, time constants: air < 1 min, heater/trays ~10 min, wood 35–45 min]
-- Factors: total fan level (5 levels), fan-1 share (3 levels: low, mid, max) → 15 cells, each visited ≥ 3 times → ~60 dwells
-  over 6 days, plus about 12 reference visits.
-- Day 0 (first 6 h, **empty box, before meat**): step tests to measure UA and the time constants, the fan PWM→rpm curve,
-  and the sensor offsets (all three sensors side by side for 1 h).
-
-Logged per minute (already): all sensors, fans, rpm, heater. New: step id, temperature setpoint, RH loop state,
-relay switch count. **Weigh the meat once a day** and enter it in the diary: this calibrates E.
-
-## 6. After the run: the model and the "golden sweet spot"
-
-Fit in the Worker (offline, from D1) [method S: grey-box identification]:
-- Heat balance: UA, effective Q per fan PWM (one scale factor per fan), thermal time constant.
-- Moisture: E(t) per session (drying curve), checked against the weights.
-- Spread: J_spread as a smooth function of (Q, fan-1 share, heater duty, ΔT to ambient).
-
-Sweet spot each minute = the minimum over (Q, share) of
-
-    T_req(Q) + w_s·J_spread(Q, share)     subject to  P_req ≤ 120 W,  RH within ±3 %,  fans ≥ user minimums
-
-It is recomputed as ambient and E change, then sent to the box as part of the existing one-line plan. Later sessions
-refine it with a small search near the sweet spot (EVOP / safe Bayesian optimisation).
-
-## 7. Measurements needed from you
-
-1. Diameter of the two floor vents and the two board holes (the research assumed 120 mm floor, holes unknown).
-2. Heater supply model (label photo).
-3. Meat weight in at start and once a day.
-4. Whether to fit the MOSFET (section 3).
+- Read in full and used: Körner 2003, De Zwart 1996 and Vanthoor 2011 (Wageningen theses); livestock ventilation
+  bulletins (Purdue AE-96, MSU E-1760, Minnesota, Mississippi P2749); Skogestad 2003/2023, Reyes-Lúa & Skogestad 2020,
+  Hägglund 2021, Gayadeen & Heath 2009, Åström & Murray, ASHRAE G36; Jones 2017 and Cherono 2014 (biltong theses),
+  Karolenko 2020, Gavai 2022 (food safety at 55 % RH, 24 °C); Vaisala humidity formulas; Cybenetics RS120 fan tests.
+- **Not settled by any source:** sensor-spread values, the cold-glass effect, the effect of the fan split, controller
+  accuracy for this kind of enclosure. This run measures them.
+- Food safety [S]: water activity ≤ 0.85 (USDA FSIS jerky guideline). 3–4 % vinegar in the marinade gave a > 5-log
+  Salmonella reduction at 24 °C/55 % RH in 6–8 days (Karolenko 2020); 2 % did not. No minimum drying temperature applies.
