@@ -304,8 +304,8 @@ export function createBox(canvas, opts = {}) {
   boardG.rotateX(-Math.PI / 2); boardG.translate(0, GEO.y1, 0.004 - 0.004);
   const board = new THREE.Mesh(boardG, woodDark); inner.add(board);
   for (const v of VENTS) holeDisc(v, GEO.y1 - 0.001, false);
-  // holes in the cabinet top under the three top-box fans
-  for (const p of TOP_FANS) { const h = new THREE.Mesh(new THREE.CircleGeometry(0.055, 40), new THREE.MeshBasicMaterial({ color: 0x050607 })); h.rotation.x = -Math.PI / 2; h.position.set(p.x, topY + 0.0006, p.z); cab.add(h); }
+  // Ø130 mm holes in the cabinet top under the three top-box fans
+  for (const p of TOP_FANS) { const h = new THREE.Mesh(new THREE.CircleGeometry(GEO.holeR, 40), new THREE.MeshBasicMaterial({ color: 0x050607 })); h.rotation.x = -Math.PI / 2; h.position.set(p.x, topY + 0.0006, p.z); cab.add(h); }
 
   // ---- fans ----
   function fan(size, mat) {
