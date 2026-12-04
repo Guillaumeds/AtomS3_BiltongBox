@@ -6,12 +6,10 @@ const f1 = (x, d = 1) => (x == null || Number.isNaN(x) ? '–' : Number(x).toFix
 const COLORS = { front: '#ffb347', mid: '#3fe0b8', back: '#b07bff', out: '#8fa3ad', avg: '#ffffff', water: '#5aa9ff', hot: '#ff5a3c', air: '#b07bff' };
 const NAMES = { front: 'Front · low', mid: 'Middle', back: 'Back · high', out: 'Ambient' };
 
-// ---------- admin token ----------
-let token = localStorage.getItem('bb_admin') || '';
-const setAdmin = (ok) => { document.body.classList.toggle('admin', ok); $('#lock').textContent = ok ? '🔓' : '🔒'; $('#lock').classList.toggle('on', ok); };
+// ---------- api (editing is open: no admin token) ----------
+document.body.classList.add('admin');
 async function api(path, opts = {}) {
   const headers = { ...(opts.headers || {}) };
-  if (token) headers.authorization = `Bearer ${token}`;
   if (opts.json !== undefined) { headers['content-type'] = 'application/json'; opts.body = JSON.stringify(opts.json); }
   const r = await fetch(path, { ...opts, headers });
   const ct = r.headers.get('content-type') || '';
@@ -19,13 +17,6 @@ async function api(path, opts = {}) {
   if (!r.ok) throw new Error(data?.error || r.statusText);
   return data;
 }
-$('#lock').onclick = async () => {
-  if (document.body.classList.contains('admin')) { if (confirm('Lock editing on this device?')) { token = ''; localStorage.removeItem('bb_admin'); setAdmin(false); } return; }
-  const t = prompt('Admin token (the ADMIN_TOKEN secret):'); if (!t) return;
-  token = t.trim();
-  try { await api('/api/auth'); localStorage.setItem('bb_admin', token); setAdmin(true); route(); } catch { token = ''; alert('That token was not accepted.'); }
-};
-if (token) api('/api/auth').then(() => setAdmin(true), () => setAdmin(false));
 
 // ---------- psychrometrics (same as the Worker) ----------
 const svp = (t) => 6.112 * Math.exp((17.62 * t) / (243.12 + t));
@@ -320,7 +311,7 @@ async function showSessions() {
   : `<span style="color:var(--heat)">☀ ${s.day_t_lo}–${s.day_t_hi}° · ${s.day_h}%</span> &nbsp; <span style="color:var(--water)">☾ ${s.night_t_lo}–${s.night_t_hi}° · ${s.night_h}%</span>`}</div>
           ${s.weight_start_g && s.weight_end_g ? `<div class="small" style="margin-top:6px">Yield <b class="num">${Math.round((s.weight_end_g / s.weight_start_g) * 100)}%</b></div>` : ''}
         </div></a>`).join('')
-      : '<div class="card empty" style="grid-column:1/-1"><b>No sessions yet</b>Unlock with the admin token (🔒, top right) and plan your first batch.</div>';
+      : '<div class="card empty" style="grid-column:1/-1"><b>No sessions yet</b>Tap + New session to plan your first batch.</div>';
   } catch (e) { host.innerHTML = `<p class="err">${esc(e.message)}</p>`; }
 }
 
@@ -446,7 +437,7 @@ function upload(entryId, file, onProgress) {
     if (file.size > 95 * 1024 * 1024) return reject(new Error(`${file.name} is over 95 MB: trim the video first`));
     const x = new XMLHttpRequest();
     x.open('PUT', `/api/entries/${entryId}/media?name=${encodeURIComponent(file.name)}`);
-    x.setRequestHeader('authorization', `Bearer ${token}`); x.setRequestHeader('content-type', file.type || 'application/octet-stream');
+    x.setRequestHeader('content-type', file.type || 'application/octet-stream');
     x.upload.onprogress = (e) => e.lengthComputable && onProgress(e.loaded / e.total);
     x.onload = () => (x.status < 300 ? resolve() : reject(new Error(`upload failed: ${x.responseText}`)));
     x.onerror = () => reject(new Error('upload failed'));

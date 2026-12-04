@@ -242,7 +242,8 @@ async function serveMedia(req, env, key) {
 
 async function api(req, env, url) {
   const p = url.pathname, m = req.method;
-  const admin = () => authorized(req, env.ADMIN_TOKEN);
+  // Editing is open to anyone with the link (owner's choice): no admin token. The box still needs INGEST_TOKEN.
+  const admin = () => true;
   const body = async () => { try { return await req.json(); } catch { throw new Error('bad json'); } };
   let mm;
 
@@ -266,7 +267,7 @@ async function api(req, env, url) {
   if ((mm = /^\/api\/sessions\/(\d+)$/.exec(p)) && m === 'GET') return sessionDetail(env, Number(mm[1]));
 
   // ---- everything below changes data: admin only ----
-  if (!['GET', 'HEAD'].includes(m) && !admin()) return bad('unauthorized: enter the admin token', 401);
+  if (!['GET', 'HEAD'].includes(m) && !admin()) return bad('unauthorized', 401);
 
   if (p === '/api/sessions' && m === 'POST') {
     const o = cleanSession(await body(), false);

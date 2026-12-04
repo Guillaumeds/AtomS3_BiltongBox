@@ -113,7 +113,7 @@ R2 bucket (`biltong-box-media`, photos and videos). Same pattern as the oil moni
 |---|---|
 | `CLOUDFLARE_API_TOKEN` | A Cloudflare API token, permissions below. Without it the site isn't deployed (firmware still builds). |
 | `INGEST_TOKEN` | A long random string (32+ letters and digits). Compiled into the firmware and given to the Worker. |
-| `ADMIN_TOKEN` | Another long random string. Type it into the site (🔒, top right) to create sessions and write the diary. |
+| `ADMIN_TOKEN` | Not used any more: editing on the site is open to anyone with the link (owner's choice). |
 
 The oil monitor's token can be reused if it gets **R2 Storage → Edit** added. Cloudflare dashboard → My Profile →
 API Tokens → Create Token → *Custom token*:
