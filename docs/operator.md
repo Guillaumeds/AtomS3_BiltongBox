@@ -34,6 +34,12 @@ periods), `f2_set` (fan 2 from the slow loop), `fan1`, `fan2` (% commands), `rpm
   `f1_trial=1` vs the 90 min before), fan stalls (rpm ≈ 0 while commanded), data gaps (Wi-Fi), relay count rate.
 - Door openings show as a sudden RH jump toward ambient on all sensors: ignore those minutes.
 - Weights in the diary (`kind: weight`) give the drying curve; compare with the water-removed estimate.
+- **Worst spot (run 1):** the owner watches the top row against the front glass, probably the coolest and most
+  humid place, with no sensor. Estimate it every check: AH = mean AH of the three inside sensors (AH is nearly
+  uniform), T = `t_back` − 0.5…1 °C (cooler glass; refine from the data), RH = RH(T, AH). Report this estimate.
+  Even humidity means bringing this spot toward the others. If another spot looks worse, tell the owner, who
+  will move the watched row there. Read the diary for the owner's prep and recipe (session `recipe` field).
+- Later experiment (owner's idea): move the sensors to other positions for a few days each to map the box.
 
 ## 3. Act (small, one change at a time, explain it)
 
