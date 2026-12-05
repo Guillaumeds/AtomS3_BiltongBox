@@ -19,6 +19,14 @@ experiment with: airflow, fan split, heater period and duty, loop tuning, firmwa
 2. **Temperature never above 25 °C** (`t_cap` 25, hard cut in the firmware on the hottest inside sensor, not the average). Do not raise it; 30 °C is the
    absolute limit, and the owner wants 25.
 
+**Long-term goal (owner):** over 3–4 batches, arrive at a finished controller that drives the fans and the heater from
+the three sensors (and the room sensor) to give the most even RH. Every check: read the data, research when a question
+comes up (read papers in full), decide, and change the algorithm or firmware if the evidence supports it. Keep what is
+learned in `docs/control-plan.md` (findings per batch) so the next batch starts from it, not from zero.
+
+If no session is active (`/api/sessions`: no status "active"), there is nothing to run: finish quietly without a
+diary entry or notification.
+
 Background: `docs/control-plan.md` (controller design and physics), `research_notes/Humidity control full papers/`.
 
 ## 1. Read the data (all public, no key)
