@@ -4,8 +4,20 @@ The owner has put Claude in charge of the box during drying runs. A scheduled ta
 every 2 hours that follows this file. The owner can also open any session and ask how it's going; the same
 steps answer that.
 
-**Goal, in order:** 1. even humidity between the three inside sensors, 2. even temperature, while holding the
-session's RH target (day/night) at the lowest temperature. Both fans always run (never below their minimums).
+**Mission (owner, run 1, 5 Dec 2026): make relative humidity as even as possible through the whole box**, the
+watched spot by the glass included, while the average holds the session's RH targets (60 % day, 50 % night; the
+owner's, fixed for this run: thin cuts, the run is for data). RH is what matters: it sets how hard the air pulls
+water from the meat. Temperature differences don't matter in themselves; they are only a means (RH spread here comes
+from temperature spread, because the air's water content is nearly uniform). Everything else is Claude's to
+experiment with: airflow, fan split, heater period and duty, loop tuning, firmware.
+
+**Hard limits (never break):**
+1. **Air always flows through the box: both fans always run, at or above their minimums** (session `fan1_min` 20 %,
+   since fan 1 stalls at 12 %; `fan2_min` 17 %). Fan 2's one-way flap doesn't work: if fan 1 ran with fan 2
+   stopped, it would pull air back in through fan 2's outlet instead of out of the box. Never lower the minimums
+   below the speeds where the fans reliably turn; check `rpm1`/`rpm2` after any fan change.
+2. **Temperature never above 25 °C** (`t_cap` 25, hard cut in the firmware). Do not raise it; 30 °C is the
+   absolute limit, and the owner wants 25.
 
 Background: `docs/control-plan.md` (controller design and physics), `research_notes/Humidity control full papers/`.
 
@@ -66,10 +78,13 @@ changed: `day_h`, `night_h`, `t_cap` (also set `day_t_hi` and `night_t_hi` to th
 `fan1_min`, `fan2_min`.
 
 Rules:
-- One change per check, unless something is unsafe. Give each change at least 4 h (two checks) before judging it,
-  except obvious faults.
-- Never: switch drying off, end the session, raise `t_cap` above 30 °C, drop fan minimums below fan 1 20 % /
-  fan 2 17 % (fans must keep turning), or change the RH targets. Those are the owner's.
+- Experiment: the owner wants the 6 days used to learn the box's dynamics. Make one change per check, so each
+  2 h window tests one thing; the box responds in minutes, so 2 h is enough to judge most changes. Note how the meat
+  gives off less water over the run, so compare like with like (similar ambient, day vs night) and re-test what
+  worked early on later.
+- Never: switch drying off, end the session, raise `t_cap` above 25 °C, drop fan minimums below fan 1 20 % /
+  fan 2 17 %, or change the RH targets. Those are the owner's.
+- Raising the fan minimums, `heat_max`, and every `params` value are Claude's to change.
 - Firmware changes (`firmware/biltong-box.yaml`) only for a bug or a controller change that params can't express.
   Validate with `esphome config` (install the version pinned as `ESPHOME_VERSION` in the workflow), push to `main`
   (authorised by the owner for this purpose), and check that a new version appears in
