@@ -51,6 +51,7 @@ periods), `f2_set` (fan 2 from the slow loop), `fan1`, `fan2` (% commands), `rpm
   uniform), T = `t_back` − 0.5…1 °C (cooler glass; refine from the data), RH = RH(T, AH). Report this estimate.
   Even humidity means bringing this spot toward the others. If another spot looks worse, tell the owner, who
   will move the watched row there. Read the diary for the owner's prep and recipe (session `recipe` field).
+- The owner weighs the watched row every day at noon (start 1574 g at 11:55 on 5 Dec, net of bowl and hooks).
 - Later experiment (owner's idea): move the sensors to other positions for a few days each to map the box.
 
 ## 3. Act (small, one change at a time, explain it)
