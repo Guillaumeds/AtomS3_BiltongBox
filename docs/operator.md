@@ -16,7 +16,7 @@ experiment with: airflow, fan split, heater period and duty, loop tuning, firmwa
    since fan 1 stalls at 12 %; `fan2_min` 17 %). Fan 2's one-way flap doesn't work: if fan 1 ran with fan 2
    stopped, it would pull air back in through fan 2's outlet instead of out of the box. Never lower the minimums
    below the speeds where the fans reliably turn; check `rpm1`/`rpm2` after any fan change.
-2. **Temperature never above 25 °C** (`t_cap` 25, hard cut in the firmware). Do not raise it; 30 °C is the
+2. **Temperature never above 25 °C** (`t_cap` 25, hard cut in the firmware on the hottest inside sensor, not the average). Do not raise it; 30 °C is the
    absolute limit, and the owner wants 25.
 
 Background: `docs/control-plan.md` (controller design and physics), `research_notes/Humidity control full papers/`.

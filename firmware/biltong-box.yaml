@@ -362,9 +362,9 @@ globals:
     type: uint32_t
     restore_value: false
     initial_value: "0"
-  - id: f2_set              # fan 2 level chosen by the slow loop, %
+  - id: f2_set              # fan 2 level chosen by the slow loop, % (kept through restarts/OTA, so an update doesn't drop the fans)
     type: float
-    restore_value: false
+    restore_value: true
     initial_value: "20"
   - id: rh_active           # controller initialised since it was last switched on
     type: bool
@@ -1275,11 +1275,11 @@ script:
           sensor::Sensor *ts_[8] = {id(t1), id(t2), id(t3), id(t4), id(t5), id(t6), id(t7), id(t8)};
           sensor::Sensor *hs_[8] = {id(h1), id(h2), id(h3), id(h4), id(h5), id(h6), id(h7), id(h8)};
           uint8_t roles[8] = {id(role1), id(role2), id(role3), id(role4), id(role5), id(role6), id(role7), id(role8)};
-          float ts = 0, hs = 0, tos = 0, hos = 0; int tn = 0, hn = 0, ton = 0, hon = 0;
+          float ts = 0, hs = 0, tos = 0, hos = 0, tmx = NAN; int tn = 0, hn = 0, ton = 0, hon = 0;
           for (int i = 0; i < 8; i++) {
             bool inside = roles[i] >= 1 && roles[i] <= 3, outside = roles[i] == 4;
             float tv = ts_[i]->has_state() ? ts_[i]->state : NAN, hv = hs_[i]->has_state() ? hs_[i]->state : NAN;
-            if (!std::isnan(tv)) { if (inside) { ts += tv; tn++; } else if (outside) { tos += tv; ton++; } }
+            if (!std::isnan(tv)) { if (inside) { ts += tv; tn++; if (std::isnan(tmx) || tv > tmx) tmx = tv; } else if (outside) { tos += tv; ton++; } }
             if (!std::isnan(hv)) { if (inside) { hs += hv; hn++; } else if (outside) { hos += hv; hon++; } }
           }
           float t = tn ? ts / tn : NAN, h = hn ? hs / hn : NAN;
@@ -1310,7 +1310,8 @@ script:
             float hmaxd = id(heat_cap), f1min = std::max(12.0f, id(f1_min_v)), f2min = std::max(17.0f, id(f2_min_v));
             if (!id(rh_active)) {
               id(rh_active) = true; id(rh_start) = nowms; id(pi_i) = 0; id(tp_start) = 0;
-              id(l2_sum) = 0; id(l2_n) = 0; id(l2_at) = nowms; id(f2_set) = f2min;
+              id(l2_sum) = 0; id(l2_n) = 0; id(l2_at) = nowms;
+              id(f2_set) = (std::isnan(id(f2_set)) || id(f2_set) > 100) ? f2min : std::max(f2min, id(f2_set));
               id(h_ramp) = std::isnan(h) ? id(rh_target) : h;   // start from where the box is
             }
             // target ramp, <= 5 %RH per hour
@@ -1335,7 +1336,7 @@ script:
               const float Kc = id(p_kc), Ti = id(p_ti), Tt = id(p_ti);  // defaults SIMC: k ~ -0.15 %RH/W, tau ~ 5 min
               float v = Kc * e + id(pi_i);
               u = std::min(std::max(v, 0.0f), hmaxd);
-              if (t > id(t_cap_v)) { u = 0; code = 3; }
+              if (tmx > id(t_cap_v)) { u = 0; code = 3; }   // hard cap on the hottest inside sensor (owner: nowhere above 25 °C)
               id(pi_i) += Kc * e * dt / Ti + (u - v) * dt / Tt;  // back-calculation anti-windup
             }
             // time-proportioned heater: duty fixed per 6 min period, on/off pieces >= 30 s
