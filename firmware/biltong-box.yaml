@@ -381,6 +381,47 @@ globals:
     type: int
     restore_value: false
     initial_value: "0"
+  # tuning from the session plan (worker/src/model.js PARAMS), kept through a restart
+  - id: p_kc
+    type: float
+    restore_value: true
+    initial_value: "6"
+  - id: p_ti
+    type: float
+    restore_value: true
+    initial_value: "300"
+  - id: p_per
+    type: float
+    restore_value: true
+    initial_value: "360"
+  - id: p_lo
+    type: float
+    restore_value: true
+    initial_value: "0.5"
+  - id: p_hi
+    type: float
+    restore_value: true
+    initial_value: "0.89"
+  - id: p_step
+    type: float
+    restore_value: true
+    initial_value: "5"
+  - id: p_l2
+    type: float
+    restore_value: true
+    initial_value: "15"
+  - id: p_trial
+    type: float
+    restore_value: true
+    initial_value: "1"
+  - id: p_ctl
+    type: float
+    restore_value: true
+    initial_value: "0"
+  - id: h_ctl               # the RH the PI loop is holding (depends on p_ctl)
+    type: float
+    restore_value: false
+    initial_value: "NAN"
   - id: relay_count         # heater relay switch-ons since boot
     type: uint32_t
     restore_value: false
@@ -1237,6 +1278,9 @@ script:
             if (!std::isnan(hv)) { if (inside) { hs += hv; hn++; } else if (outside) { hos += hv; hon++; } }
           }
           float t = tn ? ts / tn : NAN, h = hn ? hs / hn : NAN;
+          // per-position RH (roles 1 middle, 2 front, 3 back) for the controller's choice of RH
+          float hr_s[4] = {0, 0, 0, 0}; int hr_n[4] = {0, 0, 0, 0};
+          for (int i = 0; i < 8; i++) if (roles[i] >= 1 && roles[i] <= 3 && hs_[i]->has_state() && !std::isnan(hs_[i]->state)) { hr_s[roles[i]] += hs_[i]->state; hr_n[roles[i]]++; }
           id(t_out_val) = ton ? tos / ton : NAN;
           id(h_out_val) = hon ? hos / hon : NAN;
           auto pub = [](sensor::Sensor *s, float v) {
@@ -1253,7 +1297,7 @@ script:
           //   (lower temperature, more even box); short of heat -> less air. Never below the minimums.
           // Fan 1: at its minimum, except a 90 min block at 100 % every 6 h (split trial for the analysis).
           if (on && id(rh_mode) && !id(manual)) {
-            const uint32_t P = 360000, MIN_SW = 30000;
+            const uint32_t P = (uint32_t) (std::min(1800.0f, std::max(120.0f, id(p_per))) * 1000.0f), MIN_SW = 30000;
             uint32_t nowms = millis();
             static uint32_t last_ms = 0;   // real time step (the script also runs when a setting changes)
             float dt = last_ms ? std::min(10.0f, (nowms - last_ms) / 1000.0f) : 5.0f;
@@ -1269,12 +1313,21 @@ script:
             if (std::isnan(id(h_ramp))) id(h_ramp) = hs;
             id(h_ramp) = id(h_ramp) < hs ? std::min(hs, id(h_ramp) + stp) : std::max(hs, id(h_ramp) - stp);
             float hr = id(h_ramp);
+            // RH to hold: 0 average, 1 wettest position, 2 driest, 3 middle sensor
+            float hc = h; int ctl = (int) lroundf(id(p_ctl));
+            if (ctl >= 1 && ctl <= 3) {
+              float mx = NAN, mn = NAN;
+              for (int r = 1; r <= 3; r++) if (hr_n[r]) { float v = hr_s[r] / hr_n[r]; if (std::isnan(mx) || v > mx) mx = v; if (std::isnan(mn) || v < mn) mn = v; }
+              if (ctl == 1) hc = mx; else if (ctl == 2) hc = mn; else if (hr_n[1]) hc = hr_s[1] / hr_n[1];
+              if (std::isnan(hc)) hc = h;
+            }
+            id(h_ctl) = hc;
             int code = 0;
             float u = 0, e = NAN;
-            if (std::isnan(h) || std::isnan(t)) { code = 4; id(pi_i) = 0; }
+            if (std::isnan(hc) || std::isnan(t)) { code = 4; id(pi_i) = 0; }
             else {
-              e = h - hr;                                     // > 0: too humid -> more heat
-              const float Kc = 6.0f, Ti = 300.0f, Tt = 300.0f;  // SIMC from k ~ -0.15 %RH/W, tau ~ 5 min
+              e = hc - hr;                                    // > 0: too humid -> more heat
+              const float Kc = id(p_kc), Ti = id(p_ti), Tt = id(p_ti);  // defaults SIMC: k ~ -0.15 %RH/W, tau ~ 5 min
               float v = Kc * e + id(pi_i);
               u = std::min(std::max(v, 0.0f), hmaxd);
               if (t > id(t_cap_v)) { u = 0; code = 3; }
@@ -1288,13 +1341,13 @@ script:
             bool want_h = (nowms - id(tp_start)) < on_ms && code != 3 && code != 4;
             // loop 2
             if (dt > 0.5f) { id(l2_sum) += u; id(l2_n)++; }
-            if (nowms - id(l2_at) >= 900000UL) {
+            if (nowms - id(l2_at) >= (uint32_t) (id(p_l2) * 60000.0f)) {
               float avg = id(l2_n) ? id(l2_sum) / id(l2_n) : 0, f2 = id(f2_set);
               if (code == 4) { /* no readings: hold */ }
-              else if (code == 3) f2 += 5;                                   // too hot: more ambient air
-              else if (e < -3 && avg < 5) f2 -= 5;                           // too dry: less dilution
-              else if (avg > 0.89f * hmaxd) f2 -= 5;                         // heater short of headroom
-              else if (avg < 0.5f * hmaxd && fabsf(e) < 3) f2 += 5;         // heat to spare: more air
+              else if (code == 3) f2 += id(p_step);                              // too hot: more ambient air
+              else if (e < -3 && avg < 5) f2 -= id(p_step);                      // too dry: less dilution
+              else if (avg > id(p_hi) * hmaxd) f2 -= id(p_step);                 // heater short of headroom
+              else if (avg < id(p_lo) * hmaxd && fabsf(e) < 3) f2 += id(p_step); // heat to spare: more air
               id(f2_set) = std::min(100.0f, std::max(f2min, f2));
               id(l2_sum) = 0; id(l2_n) = 0; id(l2_at) = nowms;
             }
@@ -1305,7 +1358,7 @@ script:
             }
             id(ctrl_code) = code;
             uint32_t cyc = (nowms - id(rh_start)) % 21600000UL;
-            id(f1_trial_on) = cyc >= 16200000UL;
+            id(f1_trial_on) = id(p_trial) > 0.5f && cyc >= 16200000UL;
             int sp1 = id(f1_trial_on) ? 100 : (int) lroundf(f1min), sp2 = (int) lroundf(id(f2_set));
             // apply
             bool heat = id(relay_bits) & 0x01;
@@ -1400,7 +1453,7 @@ script:
             - http_request.post:
                 url: ${cloud_base}/api/ingest
                 capture_response: true
-                max_response_buffer_size: 256
+                max_response_buffer_size: 512
                 request_headers:
                   Content-Type: application/json
                   Authorization: "Bearer ${ingest_token}"
@@ -1432,7 +1485,11 @@ script:
                   if (rh_on && !std::isnan(id(h_ramp))) root["h_target"] = id(h_ramp);
                   root["duty"] = id(tp_duty);
                   root["relays"] = id(relay_count);
-                  if (rh_on) { root["f2_set"] = id(f2_set); root["f1_trial"] = id(f1_trial_on) ? 1 : 0; root["ctrl"] = id(ctrl_code); }
+                  if (rh_on) { root["f2_set"] = id(f2_set); root["f1_trial"] = id(f1_trial_on) ? 1 : 0; root["ctrl"] = id(ctrl_code);
+                    if (!std::isnan(id(h_ctl))) root["h_ctl"] = id(h_ctl);
+                    char pb[120]; snprintf(pb, sizeof pb, "kc=%.1f ti=%.0f per=%.0f lo=%.2f hi=%.2f step=%.0f l2=%.0f trial=%.0f ctl=%.0f",
+                      id(p_kc), id(p_ti), id(p_per), id(p_lo), id(p_hi), id(p_step), id(p_l2), id(p_trial), id(p_ctl));
+                    root["params"] = pb; }
                   root["humid"] = id(humid) ? 1 : 0;
                   root["drying"] = id(drying).state ? 1 : 0;
                   root["manual"] = id(manual) ? 1 : 0;
@@ -1467,6 +1524,16 @@ script:
                           g(id(f1_min_v), std::min(100.0f, std::max(12.0f, a1)));
                           g(id(f2_min_v), std::min(100.0f, std::max(17.0f, a2)));
                           g(id(heat_cap), std::min(100.0f, std::max(0.0f, hm)));
+                          // optional tuning: " key=value" after the fixed fields
+                          auto opt = [&](const char *key, float &dst, float lo, float hi) {
+                            const char *q = strstr(body.c_str(), key);
+                            if (!q) return;
+                            float v = atof(q + strlen(key));
+                            if (v >= lo && v <= hi) g(dst, v);
+                          };
+                          opt(" kc=", id(p_kc), 0.5f, 40); opt(" ti=", id(p_ti), 60, 3600); opt(" per=", id(p_per), 120, 1800);
+                          opt(" lo=", id(p_lo), 0.1f, 0.9f); opt(" hi=", id(p_hi), 0.2f, 1); opt(" step=", id(p_step), 1, 20);
+                          opt(" l2=", id(p_l2), 5, 120); opt(" trial=", id(p_trial), 0, 1); opt(" ctl=", id(p_ctl), 0, 3);
                           id(rh_mode) = true;
                           if (!id(drying).state) { ESP_LOGI("cloud", "Session running: Drying on (humidity control)"); id(drying).turn_on(); }
                           return;

@@ -25,6 +25,7 @@ export function phaseAt(session, ts) {
   return isDay ? 'day' : 'night';
 }
 
+const parseParams = (p) => { try { return typeof p === 'string' ? JSON.parse(p) || {} : p || {}; } catch { return {}; } };
 export const sessionEnd = (s) => s.start_ts + Math.round(s.days * 86400);
 
 // What the box should do now. null = no session running: leave the box on its own settings.
@@ -44,6 +45,7 @@ export function planAt(session, ts) {
       h_target: p.h, h_min: Math.max(0, p.h - band), h_max: Math.min(100, p.h + band),
       t_cap: session.t_cap ?? 30, heat_max: session.heat_max ?? 90,
       fan1_min: session.fan1_min ?? 20, fan2_min: session.fan2_min ?? 20,
+      params: { ...Object.fromEntries(Object.entries(PARAMS).map(([k, v]) => [k, v[2]])), ...parseParams(session.params) },
     };
   }
   return {
@@ -54,13 +56,37 @@ export function planAt(session, ts) {
   };
 }
 
+// Controller tuning a session can override (docs/control-plan.md, docs/operator.md). key: [min, max, default]
+export const PARAMS = {
+  kc: [0.5, 40, 6],        // PI gain, heater % per %RH
+  ti: [60, 3600, 300],     // PI integral time, s
+  per: [120, 1800, 360],   // heater time-proportioning period, s
+  lo: [0.1, 0.9, 0.5],     // fan loop: raise fan 2 when heater demand < lo x heater max
+  hi: [0.2, 1, 0.89],      // fan loop: lower fan 2 when heater demand > hi x heater max
+  step: [1, 20, 5],        // fan loop step, %
+  l2: [5, 120, 15],        // fan loop interval, min
+  trial: [0, 1, 1],        // fan 1 split trials (90 min at 100 % every 6 h)
+  ctl: [0, 3, 0],          // RH the PI loop holds: 0 average, 1 wettest sensor, 2 driest, 3 middle sensor
+};
+export function cleanParams(o) {
+  const out = {};
+  for (const [k, v] of Object.entries(o || {})) {
+    if (!PARAMS[k]) throw new Error(`unknown param ${k}`);
+    const x = Number(v), [lo, hi] = PARAMS[k];
+    if (!Number.isFinite(x) || x < lo || x > hi) throw new Error(`param ${k} must be ${lo}..${hi}`);
+    out[k] = x;
+  }
+  return out;
+}
+
 // One-line plan the firmware parses with sscanf (no JSON parser needed on the device).
 export function planLine(plan) {
   if (!plan) return 'plan=0';
   if (!plan.drying) return 'plan=1 dry=0';
   const f = (x) => Number(x).toFixed(1);
   if (plan.mode === 'rh')
-    return `plan=2 dry=1 h=${f(plan.h_target)} t_cap=${f(plan.t_cap)} f1=${f(plan.fan1_min)} f2=${f(plan.fan2_min)} heat=${f(plan.heat_max)}`;
+    return `plan=2 dry=1 h=${f(plan.h_target)} t_cap=${f(plan.t_cap)} f1=${f(plan.fan1_min)} f2=${f(plan.fan2_min)} heat=${f(plan.heat_max)}` +
+      Object.entries(plan.params || {}).map(([k, v]) => ` ${k}=${Number(v).toFixed(k === 'lo' || k === 'hi' ? 2 : 1)}`).join('');
   return `plan=1 dry=1 t_min=${f(plan.t_min)} t_max=${f(plan.t_max)} h_min=${f(plan.h_min)} h_max=${f(plan.h_max)}`;
 }
 

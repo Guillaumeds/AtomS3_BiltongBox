@@ -64,5 +64,14 @@ test('humidity-only session: plan carries the RH target, limits and fan minimums
   const noon = 1_800_000_000 - (1_800_000_000 % 86400) + 86400 + 12 * 3600, night = noon + 10 * 3600;
   const pd = planAt(s, noon), pn = planAt(s, night);
   assert.equal(pd.h_target, 60); assert.equal(pn.h_target, 50);
-  assert.equal(planLine(pd), 'plan=2 dry=1 h=60.0 t_cap=30.0 f1=20.0 f2=25.0 heat=90.0');
+  assert.ok(planLine(pd).startsWith('plan=2 dry=1 h=60.0 t_cap=30.0 f1=20.0 f2=25.0 heat=90.0 kc='));
+});
+
+test('session params ride on the plan line and are range-checked', async () => {
+  const { planAt, planLine, cleanParams } = await import('./model.js');
+  const s = { id: 1, mode: 'rh', start_ts: 1_800_000_000, days: 6, tz: 'UTC', day: { h: 60 }, night: { h: 50 },
+    t_cap: 25, heat_max: 95, fan1_min: 20, fan2_min: 17, params: '{"kc":4,"ctl":1}' };
+  const line = planLine(planAt(s, 1_800_000_000 + 3600));
+  assert.match(line, / kc=4\.0 /); assert.match(line, / ctl=1\.0/); assert.match(line, / ti=300\.0 /);
+  assert.throws(() => cleanParams({ kc: 99 })); assert.throws(() => cleanParams({ nope: 1 }));
 });

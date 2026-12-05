@@ -329,101 +329,177 @@ function scheduleBar(s) {
   return `<div class="timeline">${segs.map(([d, w]) => `<i style="width:${w * 100}%;background:${d ? 'linear-gradient(180deg,rgba(255,179,71,.45),rgba(255,179,71,.15))' : 'linear-gradient(180deg,rgba(90,169,255,.35),rgba(90,169,255,.1))'}"></i>`).join('')}${days}${p > 0 && p < 1 ? `<span class="now" style="left:${p * 100}%"></span>` : ''}</div>`;
 }
 
-const KINDS = { prep: '🔪 Prep', technique: '🧂 Technique', check: '👁 Check', weight: '⚖ Weight', result: '🏁 Result', note: '✎ Note' };
+const KINDS = { prep: '🔪 Prep', technique: '🧂 Technique', check: '👁 Check', weight: '⚖ Weight', result: '🏁 Result', note: '✎ Note', ai: '🤖 Claude' };
+const KIND_HINT = {
+  prep: ['Cut, trimmed, spiced', 'Cut, thickness, spice mix, vinegar dip, time in the marinade…'],
+  technique: ['What you tried', 'Hanging method, spacing, anything done differently…'],
+  check: ['Checked the meat', 'Feel, colour, smell, surface dry or tacky, how far through…'],
+  weight: ['Weighed', 'Optional note'],
+  result: ['Finished', 'Texture, taste, salt, too wet or too dry, what to change next time…'],
+  note: ['Note', 'Anything worth remembering…'],
+};
+function toast(msg, bad) {
+  const t = document.createElement('div'); t.className = `toast${bad ? ' bad' : ''}`; t.textContent = msg;
+  document.body.appendChild(t); setTimeout(() => t.classList.add('out'), 2200); setTimeout(() => t.remove(), 2700);
+}
 async function showSession(id) {
   const v = $('#v-session'); v.innerHTML = '<p class="muted sec">Loading…</p>';
   let data;
   try { data = await api(`/api/sessions/${id}`); } catch (e) { v.innerHTML = `<p class="err sec">${esc(e.message)}</p>`; return; }
   const { session: s, entries, stats: st } = data;
   const pct = (x) => (x == null ? '–' : `${Math.round(x * 100)}%`);
-  const lossG = s.weight_start_g && s.weight_end_g ? s.weight_start_g - s.weight_end_g : null;
+  const weights = entries.filter((e) => e.weight_g).sort((a, b) => a.ts - b.ts);
+  const lastW = weights.length ? weights[weights.length - 1].weight_g : s.weight_end_g;
+  const lossPct = s.weight_start_g && lastW ? 1 - lastW / s.weight_start_g : null;
+  const live = s.status === 'active' || s.status === 'planned';
+  const draftKey = `bb_draft_${s.id}`;
+  const draft = JSON.parse(localStorage.getItem(draftKey) || '{}');
   v.innerHTML = `
-    <div class="sec row between">
-      <div><a href="#/sessions" class="small">← all sessions</a><div class="kicker" style="margin-top:10px">${esc([s.meat, s.cut].filter(Boolean).join(' · ') || 'Drying session')}</div>
-        <h1 style="margin-top:6px">${esc(s.name)} <span class="status ${s.status}" style="font-size:.55rem;vertical-align:middle">${s.status}</span></h1>
-        <div class="muted num small" style="margin-top:4px">${fmtDate(s.start_ts)} → ${fmtDate(s.end_ts)} · ${s.days} days · ${esc(s.tz)}</div></div>
-      <div class="row"><a class="btn ghost" href="/api/export.csv?session=${s.id}">CSV</a>
-        ${s.status === 'active' || s.status === 'planned' ? `<button class="btn danger admin-only" id="s-stop">${s.status === 'active' ? 'End now' : 'Cancel'}</button>` : ''}
-        <button class="btn danger admin-only" id="s-del" title="Delete the session, its diary and media">Delete</button></div>
-    </div>
-    <div class="card sec">
-      <h2>Schedule</h2>
-      ${scheduleBar(s)}
-      <div class="grid g2" style="margin-top:12px">
-        <div class="phase day"><div class="ttl">☀ DAY FROM ${esc(s.day_from)}</div><div class="num">${s.mode === 'rh' ? `${s.day_h} %RH` : `${s.day_t_lo}–${s.day_t_hi} °C · ${s.day_h} % ± ${s.h_band}`}</div></div>
-        <div class="phase night"><div class="ttl">☾ NIGHT FROM ${esc(s.night_from)}</div><div class="num">${s.mode === 'rh' ? `${s.night_h} %RH` : `${s.night_t_lo}–${s.night_t_hi} °C · ${s.night_h} % ± ${s.h_band}`}</div></div>
+    <div class="sec">
+      <a href="#/sessions" class="small">← all sessions</a>
+      <div class="row between" style="margin-top:10px;align-items:flex-end">
+        <div><div class="kicker">${esc([s.meat, s.cut].filter(Boolean).join(' · ') || 'Drying session')}</div>
+          <h1 style="margin-top:6px">${esc(s.name)} <span class="status ${s.status}" style="font-size:.55rem;vertical-align:middle">${s.status}</span></h1>
+          <div class="muted num small" style="margin-top:4px">${fmtDate(s.start_ts)} → ${fmtDate(s.end_ts)} · ${s.days} days</div></div>
+        <div class="row"><a class="btn ghost" href="/api/export.csv?session=${s.id}">Download data</a>
+          ${live ? `<button class="btn danger" id="s-stop">${s.status === 'active' ? 'End now' : 'Cancel'}</button>` : ''}</div>
       </div>
-      ${s.mode === 'rh' ? `<div class="muted small num" style="margin-top:10px">Humidity control · max ${s.t_cap} °C · heater ≤ ${s.heat_max} % · fan minimums ${s.fan1_min} % / ${s.fan2_min} %</div>` : ''}
     </div>
+    <div class="card sec">${scheduleBar(s)}</div>
     <div class="grid g4 sec">
-      <div class="card tile"><div class="k">Water removed (est.)</div><div class="v num">${st.water_g == null ? '–' : Math.round(st.water_g)}<small> g</small></div><div class="s">${lossG ? `weighed loss ${Math.round(lossG)} g` : 'from airflow × humidity difference'}</div></div>
-      <div class="card tile"><div class="k">Yield</div><div class="v num">${pct(st.yield)}</div><div class="s">${s.weight_start_g ? `${Math.round(s.weight_start_g)} g → ${s.weight_end_g ? Math.round(s.weight_end_g) + ' g' : '…'}` : 'add start and end weights'}</div></div>
-      <div class="card tile"><div class="k">On target · T / RH</div><div class="v num">${pct(st.t_in_band)}<small> / </small>${pct(st.h_in_band)}</div><div class="s">share of time inside the band</div></div>
-      <div class="card tile"><div class="k">Heater duty · spread</div><div class="v num">${pct(st.heater_duty)}<small> · ${f1(st.spread_t_avg)}°</small></div><div class="s">avg inside spread, max ${f1(st.spread_t_max)}°</div></div>
+      <div class="card tile"><div class="k">Weight loss</div><div class="v num">${pct(lossPct)}</div><div class="s">${s.weight_start_g ? `${Math.round(s.weight_start_g)} g → ${lastW ? Math.round(lastW) + ' g' : 'weigh daily'}` : 'add the wet weight below'}</div></div>
+      <div class="card tile"><div class="k">Water removed (est.)</div><div class="v num">${st.water_g == null ? '–' : Math.round(st.water_g)}<small> g</small></div><div class="s">from airflow × humidity</div></div>
+      <div class="card tile"><div class="k">On target RH</div><div class="v num">${pct(st.h_in_band)}</div><div class="s">share of time within ± ${s.h_band} %</div></div>
+      <div class="card tile"><div class="k">Inside spread</div><div class="v num">${f1(st.spread_t_avg)}<small>°C avg</small></div><div class="s">max ${f1(st.spread_t_max)} °C between sensors</div></div>
     </div>
-    <div class="card sec"><h2>Session telemetry</h2><div id="charts-s" class="charts"></div></div>
+
+    <div class="card sec composer" id="composer">
+      <h2>Add to the diary</h2>
+      <div class="kinds" id="e-kinds">${Object.entries(KINDS).filter(([k]) => k !== 'ai').map(([k, l]) => `<button type="button" class="chip ${k === (draft.kind || 'prep') ? 'on' : ''}" data-kind="${k}">${l}</button>`).join('')}</div>
+      <form id="e-form">
+        <div class="grid g2" style="margin-top:14px">
+          <label>Title<input name="title" value="${esc(draft.title || '')}"></label>
+          <label>When<input name="when" type="datetime-local"></label>
+        </div>
+        <label style="margin-top:12px">Notes<textarea name="body" rows="5">${esc(draft.body || '')}</textarea></label>
+        <div class="grid g2" style="margin-top:12px">
+          <label id="w-lab">Weight now (g)<input name="weight_g" type="number" min="0" inputmode="numeric" value="${esc(draft.weight_g || '')}"></label>
+          <label>Photos / videos<input name="files" type="file" multiple accept="image/*,video/*"></label>
+        </div>
+        <div class="thumbs" id="e-thumbs"></div>
+        <div class="upl" style="margin-top:10px"><i id="e-prog"></i></div>
+        <div class="row" style="margin-top:12px"><button class="btn" id="e-save">Save to diary</button><span class="muted small" id="e-draft">${draft.body || draft.title ? 'Draft restored' : 'Drafts are kept while you type'}</span><span class="err" id="e-err"></span></div>
+      </form>
+    </div>
+
     <div class="grid g2 sec" style="align-items:start">
       <div class="card"><h2>Diary</h2>
-        <form id="e-form" class="admin-only" style="margin-bottom:22px">
-          <div class="grid g2"><label>Type<select name="kind">${Object.entries(KINDS).map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select></label><label>When<input name="when" type="datetime-local"></label></div>
-          <label style="margin-top:10px">Title<input name="title" placeholder="Spiced and vinegared, into the box"></label>
-          <label style="margin-top:10px">Notes<textarea name="body" placeholder="What you did, what you saw, what to change next time"></textarea></label>
-          <div class="grid g2" style="margin-top:10px"><label>Weight (g)<input name="weight_g" type="number" min="0"></label><label>Photos / videos<input name="files" type="file" multiple accept="image/*,video/*"></label></div>
-          <div class="upl" style="margin-top:10px"><i id="e-prog"></i></div>
-          <div class="row" style="margin-top:10px"><button class="btn">Add to diary</button><span class="err" id="e-err"></span></div>
-        </form>
-        <div class="diary">${entries.length ? entries.map((e) => `
-          <div class="entry card">
+        <div class="diary">${entries.length ? entries.slice().sort((a, b) => b.ts - a.ts).map((e) => `
+          <div class="entry card ${e.kind === 'ai' ? 'ai' : ''}">
             <div class="meta"><span class="kind">${KINDS[e.kind] || e.kind}</span><span>${fmtDate(e.ts)}</span>${e.weight_g ? `<span class="num">${Math.round(e.weight_g)} g</span>` : ''}
-              <span class="sp" style="flex:1"></span><button class="iconbtn admin-only" data-del-entry="${e.id}">✕</button></div>
+              <span class="sp" style="flex:1"></span><button class="iconbtn" data-del-entry="${e.id}" title="Delete entry">✕</button></div>
             ${e.title ? `<h3 style="margin-top:8px">${esc(e.title)}</h3>` : ''}
             ${e.body ? `<div class="txt">${esc(e.body)}</div>` : ''}
-            ${e.media.length ? `<div class="media">${e.media.map((m) => `<figure>${m.type.startsWith('video') ? `<video src="/media/${encodeURI(m.key)}" preload="metadata" muted playsinline data-full></video>` : `<img src="/media/${encodeURI(m.key)}" loading="lazy" data-full alt="">`}<button class="iconbtn x admin-only" data-del-media="${m.id}">✕</button></figure>`).join('')}</div>` : ''}
-          </div>`).join('') : '<p class="muted">No entries yet. Log the prep, the spice mix, checks, weights and the result — with photos.</p>'}</div>
+            ${e.media.length ? `<div class="media">${e.media.map((m) => `<figure>${m.type.startsWith('video') ? `<video src="/media/${encodeURI(m.key)}" preload="metadata" muted playsinline data-full></video>` : `<img src="/media/${encodeURI(m.key)}" loading="lazy" data-full alt="">`}<button class="iconbtn x" data-del-media="${m.id}">✕</button></figure>`).join('')}</div>` : ''}
+          </div>`).join('') : '<p class="muted">Nothing yet. Start with the prep: cut, spice, vinegar, photos.</p>'}</div>
       </div>
-      <div class="card"><h2>Outcome</h2>
-        <form id="o-form">
-          <div class="grid g2"><label>Wet weight (g)<input name="weight_start_g" type="number" min="0" value="${s.weight_start_g ?? ''}"></label><label>Dry weight (g)<input name="weight_end_g" type="number" min="0" value="${s.weight_end_g ?? ''}"></label></div>
-          <label style="margin-top:10px">Rating<select name="rating">${[0, 1, 2, 3, 4, 5].map((n) => `<option value="${n}" ${s.rating === n ? 'selected' : ''}>${n ? '★'.repeat(n) : '—'}</option>`).join('')}</select></label>
-          <label style="margin-top:10px">Recipe<textarea name="recipe">${esc(s.recipe)}</textarea></label>
-          <label style="margin-top:10px">Verdict &amp; lessons<textarea name="notes" placeholder="Texture, salt, wet/dry, what to change">${esc(s.notes)}</textarea></label>
-          <div class="row admin-only" style="margin-top:10px"><button class="btn">Save</button><span class="err" id="o-err"></span></div>
-        </form>
+      <div>
+        <div class="card"><h2>Recipe &amp; verdict <span class="muted small" id="o-state" style="letter-spacing:0;text-transform:none;font-family:inherit"></span></h2>
+          <form id="o-form">
+            <div class="grid g2"><label>Wet weight (g)<input name="weight_start_g" type="number" min="0" value="${s.weight_start_g ?? ''}"></label><label>Dry weight (g)<input name="weight_end_g" type="number" min="0" value="${s.weight_end_g ?? ''}"></label></div>
+            <label style="margin-top:10px">Recipe<textarea name="recipe" rows="4" placeholder="Spice mix, salt, vinegar, marinade time">${esc(s.recipe)}</textarea></label>
+            <label style="margin-top:10px">Verdict &amp; lessons<textarea name="notes" rows="4" placeholder="Texture, salt, wet/dry, what to change">${esc(s.notes)}</textarea></label>
+            <label style="margin-top:10px">Rating<select name="rating">${[0, 1, 2, 3, 4, 5].map((n) => `<option value="${n}" ${s.rating === n ? 'selected' : ''}>${n ? '★'.repeat(n) : '—'}</option>`).join('')}</select></label>
+            <p class="muted small" style="margin-top:8px">Saves by itself as you type.</p>
+          </form>
+        </div>
+        ${s.mode === 'rh' ? `<div class="card sec"><h2>Box settings</h2>
+          <form id="c-form">
+            <div class="grid g2">
+              <label>Day %RH<input name="day_h" type="number" step="1" min="5" max="95" value="${s.day_h}"></label>
+              <label>Night %RH<input name="night_h" type="number" step="1" min="5" max="95" value="${s.night_h}"></label>
+              <label>Max °C<input name="t_cap" type="number" step="0.5" min="5" max="45" value="${s.t_cap}"></label>
+              <label>Heater max %<input name="heat_max" type="number" step="1" min="10" max="100" value="${s.heat_max}"></label>
+              <label>Fan 1 min %<input name="fan1_min" type="number" step="1" min="12" max="100" value="${s.fan1_min}"></label>
+              <label>Fan 2 min %<input name="fan2_min" type="number" step="1" min="17" max="100" value="${s.fan2_min}"></label>
+            </div>
+            <div class="row" style="margin-top:12px"><button class="btn ghost">Apply to the box</button><span class="err" id="c-err"></span></div>
+            <p class="muted small" style="margin-top:8px">The box picks changes up within a minute.${s.params ? ` Tuning: <span class="num">${esc(s.params)}</span>` : ''}</p>
+          </form></div>` : ''}
       </div>
-    </div>`;
+    </div>
+    <div class="card sec"><h2>Telemetry</h2><div id="charts-s" class="charts"></div></div>
+    <div class="row sec"><button class="btn danger" id="s-del" title="Delete the session, its diary and media">Delete session</button></div>`;
   const now = Math.floor(Date.now() / 1000), to = Math.min(now + 60, s.end_ts);
   if (s.start_ts < now) api(`/api/readings?from=${s.start_ts}&to=${to}&points=1200`).then((d) => telemetry($('#charts-s'), d.rows, s.start_ts, s.end_ts, d.bucket));
   else $('#charts-s').innerHTML = `<div class="empty"><b>Starts ${fmtDate(s.start_ts)}</b>The box will pick up this schedule automatically.</div>`;
 
+  // ---- diary composer: kind chips, drafts, previews, clear feedback ----
   const ef = $('#e-form');
+  let kind = draft.kind || 'prep';
+  const setKind = (k) => {
+    kind = k; $$('#e-kinds .chip').forEach((c) => c.classList.toggle('on', c.dataset.kind === k));
+    const [tt, bp] = KIND_HINT[k]; ef.title.placeholder = tt; ef.body.placeholder = bp;
+    $('#w-lab').style.display = k === 'weight' || k === 'check' || k === 'result' ? '' : 'none';
+    saveDraft();
+  };
+  const saveDraft = () => {
+    const d = { kind, title: ef.title.value, body: ef.body.value, weight_g: ef.weight_g.value };
+    if (d.title || d.body || d.weight_g) { localStorage.setItem(draftKey, JSON.stringify(d)); $('#e-draft').textContent = 'Draft kept on this device'; }
+    else localStorage.removeItem(draftKey);
+  };
+  $('#e-kinds').onclick = (e) => { const c = e.target.closest('[data-kind]'); if (c) setKind(c.dataset.kind); };
+  ef.oninput = saveDraft;
   const dd = new Date(); ef.when.value = new Date(dd - dd.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+  ef.files.onchange = () => {
+    $('#e-thumbs').innerHTML = [...ef.files.files].map((f) => f.type.startsWith('image') ? `<img src="${URL.createObjectURL(f)}" alt="">` : `<span class="vid">🎬 ${esc(f.name)}</span>`).join('');
+  };
+  setKind(kind);
   ef.onsubmit = async (e) => {
     e.preventDefault(); $('#e-err').textContent = '';
-    const fd = new FormData(ef); const btn = $('button', ef); btn.disabled = true;
+    const fd = new FormData(ef), files = [...ef.files.files];
+    if (!fd.get('title') && !fd.get('body') && !fd.get('weight_g') && !files.length) { $('#e-err').textContent = 'Write something, add a weight or a photo first'; return; }
+    const btn = $('#e-save'); btn.disabled = true; btn.textContent = 'Saving…';
     try {
-      const r = await api(`/api/sessions/${s.id}/entries`, { method: 'POST', json: { kind: fd.get('kind'), title: fd.get('title'), body: fd.get('body'),
+      const r = await api(`/api/sessions/${s.id}/entries`, { method: 'POST', json: { kind, title: fd.get('title') || KIND_HINT[kind][0], body: fd.get('body'),
         weight_g: fd.get('weight_g') ? Number(fd.get('weight_g')) : undefined, ts: Math.floor(new Date(fd.get('when')).getTime() / 1000) } });
-      const files = [...ef.files.files];
-      for (let i = 0; i < files.length; i++) await upload(r.id, files[i], (p) => ($('#e-prog').style.width = `${((i + p) / files.length) * 100}%`));
-      showSession(id);
-    } catch (err) { $('#e-err').textContent = err.message; btn.disabled = false; }
+      for (let i = 0; i < files.length; i++) { btn.textContent = `Uploading ${i + 1}/${files.length}…`; await upload(r.id, files[i], (p) => ($('#e-prog').style.width = `${((i + p) / files.length) * 100}%`)); }
+      localStorage.removeItem(draftKey); toast('Saved to the diary'); showSession(id);
+    } catch (err) { $('#e-err').textContent = `Not saved: ${err.message}. Your text is kept, try again.`; btn.disabled = false; btn.textContent = 'Save to diary'; }
   };
-  $('#o-form').onsubmit = async (e) => {
-    e.preventDefault(); const fd = Object.fromEntries(new FormData(e.target)); const body = { recipe: fd.recipe, notes: fd.notes, rating: Number(fd.rating) };
+
+  // ---- recipe & verdict: autosave ----
+  const of = $('#o-form'); let oTimer;
+  const oSave = async () => {
+    const fd = Object.fromEntries(new FormData(of)); const body = { recipe: fd.recipe, notes: fd.notes, rating: Number(fd.rating) };
     for (const k of ['weight_start_g', 'weight_end_g']) if (fd[k] !== '') body[k] = Number(fd[k]);
-    try { await api(`/api/sessions/${s.id}`, { method: 'PATCH', json: body }); showSession(id); } catch (err) { $('#o-err').textContent = err.message; }
+    $('#o-state').textContent = 'saving…';
+    try { await api(`/api/sessions/${s.id}`, { method: 'PATCH', json: body }); $('#o-state').textContent = '✓ saved'; }
+    catch (err) { $('#o-state').textContent = `not saved: ${err.message}`; }
   };
-  if (!document.body.classList.contains('admin')) $$('#o-form input, #o-form textarea, #o-form select').forEach((x) => (x.disabled = true));
+  of.oninput = () => { clearTimeout(oTimer); $('#o-state').textContent = '…'; oTimer = setTimeout(oSave, 800); };
+  of.onsubmit = (e) => { e.preventDefault(); oSave(); };
+
+  // ---- box settings ----
+  const cf = $('#c-form');
+  if (cf) cf.onsubmit = async (e) => {
+    e.preventDefault(); $('#c-err').textContent = '';
+    const fd = Object.fromEntries(new FormData(cf)), body = {};
+    for (const [k, x] of Object.entries(fd)) body[k] = Number(x);
+    body.day_t_hi = body.night_t_hi = body.t_cap;
+    try { await api(`/api/sessions/${s.id}`, { method: 'PATCH', json: body }); toast('Sent: the box applies it within a minute'); showSession(id); }
+    catch (err) { $('#c-err').textContent = err.message; }
+  };
   $('#s-stop')?.addEventListener('click', async () => {
     const active = s.status === 'active';
     if (!confirm(active ? 'End this session now? The box turns drying off.' : 'Cancel this planned session?')) return;
     await api(`/api/sessions/${s.id}`, { method: 'PATCH', json: active ? { days: Math.max(0.05, (Date.now() / 1000 - s.start_ts) / 86400), status: 'done' } : { status: 'cancelled' } });
     showSession(id);
   });
-  $('#s-del')?.addEventListener('click', async () => { if (confirm('Delete this session, its diary and all its photos and videos?')) { await api(`/api/sessions/${s.id}`, { method: 'DELETE' }); location.hash = '#/sessions'; } });
+  $('#s-del')?.addEventListener('click', async () => { if (confirm('Delete this session, its diary and all its photos and videos? This cannot be undone.')) { await api(`/api/sessions/${s.id}`, { method: 'DELETE' }); location.hash = '#/sessions'; } });
   v.onclick = async (e) => {
     const de = e.target.closest('[data-del-entry]'), dm = e.target.closest('[data-del-media]'), full = e.target.closest('[data-full]');
-    if (de && confirm('Delete this diary entry and its media?')) { await api(`/api/entries/${de.dataset.delEntry}`, { method: 'DELETE' }); showSession(id); }
+    if (de && confirm('Delete this diary entry and its photos?')) { await api(`/api/entries/${de.dataset.delEntry}`, { method: 'DELETE' }); showSession(id); }
     else if (dm && confirm('Delete this file?')) { await api(`/api/media/${dm.dataset.delMedia}`, { method: 'DELETE' }); showSession(id); }
     else if (full) {
       const lb = document.createElement('div'); lb.className = 'lightbox';

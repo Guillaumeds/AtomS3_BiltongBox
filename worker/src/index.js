@@ -2,7 +2,7 @@
 // Static files (site, install page, firmware) are served from ../public by Workers Assets.
 
 import {
-  planAt, planLine, sessionEnd, absHum, dewPoint, vpd, airflow, waterRate, waterRemoved, spread, inBand,
+  planAt, planLine, cleanParams, sessionEnd, absHum, dewPoint, vpd, airflow, waterRate, waterRemoved, spread, inBand,
 } from './model.js';
 
 const now = () => Math.floor(Date.now() / 1000);
@@ -29,7 +29,7 @@ const str = (x, max = 20000) => (typeof x === 'string' ? x.slice(0, max) : null)
 // ---------- sessions ----------
 const SESSION_FIELDS = ['name', 'start_ts', 'days', 'tz', 'day_from', 'night_from', 'day_t_lo', 'day_t_hi', 'day_h',
   'night_t_lo', 'night_t_hi', 'night_h', 'h_band', 'meat', 'cut', 'weight_start_g', 'weight_end_g', 'recipe', 'notes',
-  'rating', 'status', 'mode', 't_cap', 'heat_max', 'fan1_min', 'fan2_min'];
+  'rating', 'status', 'mode', 't_cap', 'heat_max', 'fan1_min', 'fan2_min', 'params'];
 
 function toSession(row) {
   if (!row) return null;
@@ -55,6 +55,7 @@ function cleanSession(b, partial) {
   for (const k of ['day_h', 'night_h']) n(k, 5, 95);
   n('weight_start_g', 0, 1e6); n('weight_end_g', 0, 1e6); n('rating', 0, 5);
   n('t_cap', 5, 45); n('heat_max', 10, 100); n('fan1_min', 12, 100); n('fan2_min', 17, 100);
+  if (b.params !== undefined) o.params = b.params == null ? null : JSON.stringify(cleanParams(typeof b.params === 'string' ? JSON.parse(b.params) : b.params));
   if (b.mode !== undefined) {
     if (!['band', 'rh'].includes(b.mode)) throw new Error('bad mode');
     o.mode = b.mode;
@@ -102,7 +103,7 @@ async function advanceStatuses(db, t) {
 // ---------- readings ----------
 const READING_KEYS = ['t_front', 'h_front', 't_mid', 'h_mid', 't_back', 'h_back', 't_out', 'h_out', 't_avg', 'h_avg',
   'fan1', 'fan2', 'rpm1', 'rpm2', 'heater', 'humid', 'drying', 'manual', 't_min', 't_max', 'h_min', 'h_max', 'rssi', 'uptime_s',
-  'rh_mode', 'h_target', 'duty', 'relays', 'f2_set', 'f1_trial', 'ctrl'];
+  'rh_mode', 'h_target', 'duty', 'relays', 'f2_set', 'f1_trial', 'ctrl', 'h_ctl'];
 const RANGES = { t: [-40, 90], h: [0, 100], fan: [0, 100], rpm: [0, 20000], flag: [0, 1], rssi: [-120, 0], uptime_s: [0, 1e10],
   duty: [0, 100], relays: [0, 1e9], f2_set: [0, 100], ctrl: [0, 9] };
 const rangeOf = (k) => (RANGES[k] ? RANGES[k] : k.startsWith('t_') ? RANGES.t : k.startsWith('h_') ? RANGES.h : k.startsWith('fan') ? RANGES.fan
@@ -304,7 +305,7 @@ async function api(req, env, url) {
   }
   if ((mm = /^\/api\/sessions\/(\d+)\/entries$/.exec(p)) && m === 'POST') {
     const b = await body();
-    const kind = ['prep', 'technique', 'check', 'weight', 'result', 'note'].includes(b.kind) ? b.kind : 'note';
+    const kind = ['prep', 'technique', 'check', 'weight', 'result', 'note', 'ai'].includes(b.kind) ? b.kind : 'note';
     const r = await env.DB.prepare('INSERT INTO entries (session_id, ts, kind, title, body, weight_g) VALUES (?,?,?,?,?,?) RETURNING id')
       .bind(Number(mm[1]), num(Number(b.ts), 1.6e9, 4e9) ?? now(), kind, str(b.title, 200), str(b.body), num(Number(b.weight_g), 0, 1e6)).first();
     return json({ id: r.id }, 201);
@@ -312,7 +313,7 @@ async function api(req, env, url) {
   if ((mm = /^\/api\/entries\/(\d+)$/.exec(p)) && m === 'PATCH') {
     const b = await body();
     await env.DB.prepare('UPDATE entries SET title = COALESCE(?, title), body = COALESCE(?, body), kind = COALESCE(?, kind), weight_g = COALESCE(?, weight_g) WHERE id = ?')
-      .bind(str(b.title, 200), str(b.body), ['prep', 'technique', 'check', 'weight', 'result', 'note'].includes(b.kind) ? b.kind : null,
+      .bind(str(b.title, 200), str(b.body), ['prep', 'technique', 'check', 'weight', 'result', 'note', 'ai'].includes(b.kind) ? b.kind : null,
         num(Number(b.weight_g), 0, 1e6), Number(mm[1])).run();
     return json({ ok: true });
   }
