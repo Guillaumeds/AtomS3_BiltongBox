@@ -1,0 +1,88 @@
+# Operator runbook: Claude runs the drying sessions
+
+The owner has put Claude in charge of the box during drying runs. A scheduled task starts a fresh Claude session
+every 2 hours that follows this file. The owner can also open any session and ask how it's going; the same
+steps answer that.
+
+**Goal, in order:** 1. even humidity between the three inside sensors, 2. even temperature, while holding the
+session's RH target (day/night) at the lowest temperature. Both fans always run (never below their minimums).
+
+Background: `docs/control-plan.md` (controller design and physics), `research_notes/Humidity control full papers/`.
+
+## 1. Read the data (all public, no key)
+
+```bash
+curl -s https://box.briefbudget.com/api/live          # latest reading, plan, session, raw packet (params in raw.params)
+curl -s https://box.briefbudget.com/api/sessions      # sessions; the active one has status "active"
+curl -s https://box.briefbudget.com/api/sessions/ID   # session + diary entries (read the previous "ai" entries first!)
+curl -s "https://box.briefbudget.com/api/export.csv?session=ID" -o s.csv   # every minute of the session
+```
+
+Reading columns: `t_/h_front|mid|back|out` (front = low near the heated trays, back = high against the back
+panel, out = room), `h_target` (ramped target), `h_ctl` (RH the PI loop holds), `duty` (heater %, 6 min
+periods), `f2_set` (fan 2 from the slow loop), `fan1`, `fan2` (% commands), `rpm1`, `rpm2`, `f1_trial` (fan 1 at
+100 % block), `ctrl` (0 ok, 1 humid ambient: heater at limit, 2 dry ambient, 3 max temperature, 4 no sensors),
+`relays` (heater switch-ons since boot), `uptime_s`, `fw`, `rssi`.
+
+## 2. Analyse (each check, compare the last 2 h with the 2 h before and with the whole run)
+
+- RH tracking: mean and RMS of `h_ctl − h_target`.
+- **Humidity spread**: max − min of `h_front, h_mid, h_back` (mean, p90). **Temperature spread** likewise.
+- Absolute humidity per sensor (Magnus; `worker/src/model.js absHum`): if AH is about equal everywhere, RH
+  spread is caused by temperature spread, so even out temperature.
+- Which sensor is hottest/driest, heater duty, fan levels, `ctrl` codes, fan 1 trials (spread during
+  `f1_trial=1` vs the 90 min before), fan stalls (rpm ≈ 0 while commanded), data gaps (Wi-Fi), relay count rate.
+- Door openings show as a sudden RH jump toward ambient on all sensors: ignore those minutes.
+- Weights in the diary (`kind: weight`) give the drying curve; compare with the water-removed estimate.
+
+## 3. Act (small, one change at a time, explain it)
+
+Change the controller through the session, no firmware build needed; the box applies it within a minute:
+
+```bash
+curl -s -X PATCH https://box.briefbudget.com/api/sessions/ID -H 'content-type: application/json' \
+  -d '{"params":{"kc":6,"ti":300,"per":360,"lo":0.5,"hi":0.89,"step":5,"l2":15,"trial":1,"ctl":0}}'
+```
+
+| Param | Range | Default | Meaning |
+|---|---|---|---|
+| kc | 0.5–40 | 6 | PI gain, heater % per %RH |
+| ti | 60–3600 s | 300 | PI integral time |
+| per | 120–1800 s | 360 | heater time-proportioning period (relay switch-ons ≈ 86400/per a day) |
+| lo, hi | 0.1–0.9, 0.2–1 | 0.5, 0.89 | fan 2 goes up when heater demand < lo × heater max, down when > hi × heater max |
+| step | 1–20 % | 5 | fan 2 step |
+| l2 | 5–120 min | 15 | fan loop interval |
+| trial | 0/1 | 1 | fan 1 at 100 % for 90 min every 6 h |
+| ctl | 0–3 | 0 | RH held: 0 average, 1 wettest sensor, 2 driest, 3 middle |
+
+`params` replaces the whole object: always send every key you want to keep. Session fields that can also be
+changed: `day_h`, `night_h`, `t_cap` (also set `day_t_hi` and `night_t_hi` to the same value), `heat_max`,
+`fan1_min`, `fan2_min`.
+
+Rules:
+- One change per check, unless something is unsafe. Give each change at least 4 h (two checks) before judging it,
+  except obvious faults.
+- Never: switch drying off, end the session, raise `t_cap` above 30 °C, drop fan minimums below fan 1 20 % /
+  fan 2 17 % (fans must keep turning), or change the RH targets. Those are the owner's.
+- Firmware changes (`firmware/biltong-box.yaml`) only for a bug or a controller change that params can't express.
+  Validate with `esphome config` (install the version pinned as `ESPHOME_VERSION` in the workflow), push to `main`
+  (authorised by the owner for this purpose), and check that a new version appears in
+  `https://guillaumeds.github.io/AtomS3_BiltongBox/firmware/manifest.json` and in `fw` of the next readings.
+  The box updates itself within 5 minutes. If the build fails, fix it or revert at once.
+
+## 4. Record (every check, even if nothing changed)
+
+Post one diary entry on the active session; this is the memory between checks:
+
+```bash
+curl -s -X POST https://box.briefbudget.com/api/sessions/ID/entries -H 'content-type: application/json' \
+  -d '{"kind":"ai","title":"Check 14:00 · RH spread 12 → 8 %","body":"..."}'
+```
+
+Body: numbers for the last 2 h (RH error, RH and T spread, duty, fans, ctrl), what changed since the last check
+and whether it worked, the change made now (old → new) and why, what the next check should look at.
+Plain words; the owner reads it on the phone.
+
+If the owner's hands are needed (sensor dead, Wi-Fi gone > 30 min, door left open, heater stuck, box offline,
+meat looks done), say so at the top of the entry and in the session's final message, which is pushed to the
+owner's phone.
