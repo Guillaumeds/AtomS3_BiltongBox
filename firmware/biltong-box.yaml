@@ -54,6 +54,7 @@ esphome:
   includes:
     - biltong_ui.h
     - biltong_web.h
+    - biltong_ctl.h
   on_boot:
     # G38 feeds 3.3 V to the mux and SHT41 boards (and sets the I2C pull-up level), so it must be
     # HIGH before the I2C bus starts (bus setup priority 1000). Strongest drive, then 50 ms to settle.
@@ -394,6 +395,10 @@ globals:
     type: float
     restore_value: true
     initial_value: "360"
+  - id: p_sw   # shortest heater on/off piece and relay lockout, s (owner: relay wear is no concern in run 1)
+    type: float
+    restore_value: true
+    initial_value: "30"
   - id: p_lo
     type: float
     restore_value: true
@@ -438,9 +443,9 @@ switch:
     turn_on_action:
       - lambda: |-
           uint32_t since = millis() - id(relay1_off_at);
-          if (id(relay1_off_at) != 0 && since < 30000) {
+          if (id(relay1_off_at) != 0 && since < SWMS) {
             ESP_LOGW("relay", "Relay 1 stays OFF: wait %u s more (protects the contacts from PSU inrush)",
-                     (unsigned) ((30000 - since) / 1000));
+                     (unsigned) ((SWMS - since) / 1000));
             return;
           }
           if (!(id(relay_bits) & 0x01)) id(relay_count)++;
@@ -1173,7 +1178,7 @@ script:
           int wait = 0;
           if (!heat && id(relay1_off_at) != 0) {
             uint32_t since = millis() - id(relay1_off_at);
-            if (since < 30000) wait = (30000 - since) / 1000;
+            if (since < SWMS) wait = (SWMS - since) / 1000;
           }
           biltong::jnum(j, "heater_wait", wait, 0);
           biltong::jbool(j, "fan2_on", id(fan_ch2).state);
@@ -1297,7 +1302,7 @@ script:
           //   (lower temperature, more even box); short of heat -> less air. Never below the minimums.
           // Fan 1: at its minimum, except a 90 min block at 100 % every 6 h (split trial for the analysis).
           if (on && id(rh_mode) && !id(manual)) {
-            const uint32_t P = (uint32_t) (std::min(1800.0f, std::max(120.0f, id(p_per))) * 1000.0f), MIN_SW = 30000;
+            const uint32_t P = (uint32_t) (std::min(1800.0f, std::max(30.0f, id(p_per))) * 1000.0f), MIN_SW = SWMS;
             uint32_t nowms = millis();
             static uint32_t last_ms = 0;   // real time step (the script also runs when a setting changes)
             float dt = last_ms ? std::min(10.0f, (nowms - last_ms) / 1000.0f) : 5.0f;
@@ -1401,8 +1406,8 @@ script:
             msg = "Relay unit not answering: the heater can't be switched";
           if (want && !heat) {
             uint32_t since = millis() - id(relay1_off_at);
-            if (id(relay1_off_at) != 0 && since < 30000) {
-              char b[64]; snprintf(b, sizeof b, "Heater waiting %us (relay protection)", (unsigned) ((30000 - since) / 1000));
+            if (id(relay1_off_at) != 0 && since < SWMS) {
+              char b[64]; snprintf(b, sizeof b, "Heater waiting %us (relay protection)", (unsigned) ((SWMS - since) / 1000));
               msg = b;
             } else {
               id(relay1).turn_on();
@@ -1487,8 +1492,8 @@ script:
                   root["relays"] = id(relay_count);
                   if (rh_on) { root["f2_set"] = id(f2_set); root["f1_trial"] = id(f1_trial_on) ? 1 : 0; root["ctrl"] = id(ctrl_code);
                     if (!std::isnan(id(h_ctl))) root["h_ctl"] = id(h_ctl);
-                    char pb[120]; snprintf(pb, sizeof pb, "kc=%.1f ti=%.0f per=%.0f lo=%.2f hi=%.2f step=%.0f l2=%.0f trial=%.0f ctl=%.0f",
-                      id(p_kc), id(p_ti), id(p_per), id(p_lo), id(p_hi), id(p_step), id(p_l2), id(p_trial), id(p_ctl));
+                    char pb[120]; snprintf(pb, sizeof pb, "kc=%.1f ti=%.0f per=%.0f sw=%.0f lo=%.2f hi=%.2f step=%.0f l2=%.0f trial=%.0f ctl=%.0f",
+                      id(p_kc), id(p_ti), id(p_per), id(p_sw), id(p_lo), id(p_hi), id(p_step), id(p_l2), id(p_trial), id(p_ctl));
                     root["params"] = pb; }
                   root["humid"] = id(humid) ? 1 : 0;
                   root["drying"] = id(drying).state ? 1 : 0;
@@ -1531,7 +1536,7 @@ script:
                             float v = atof(q + strlen(key));
                             if (v >= lo && v <= hi) g(dst, v);
                           };
-                          opt(" kc=", id(p_kc), 0.5f, 40); opt(" ti=", id(p_ti), 60, 3600); opt(" per=", id(p_per), 120, 1800);
+                          opt(" kc=", id(p_kc), 0.5f, 40); opt(" ti=", id(p_ti), 60, 3600); opt(" per=", id(p_per), 30, 1800); opt(" sw=", id(p_sw), 5, 60);
                           opt(" lo=", id(p_lo), 0.1f, 0.9f); opt(" hi=", id(p_hi), 0.2f, 1); opt(" step=", id(p_step), 1, 20);
                           opt(" l2=", id(p_l2), 5, 120); opt(" trial=", id(p_trial), 0, 1); opt(" ctl=", id(p_ctl), 0, 3);
                           id(rh_mode) = true;

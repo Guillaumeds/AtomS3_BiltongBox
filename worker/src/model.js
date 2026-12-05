@@ -60,7 +60,8 @@ export function planAt(session, ts) {
 export const PARAMS = {
   kc: [0.5, 40, 6],        // PI gain, heater % per %RH
   ti: [60, 3600, 300],     // PI integral time, s
-  per: [120, 1800, 360],   // heater time-proportioning period, s
+  per: [30, 1800, 360],    // heater time-proportioning period, s
+  sw: [5, 60, 30],         // shortest heater on/off piece and relay lockout, s
   lo: [0.1, 0.9, 0.5],     // fan loop: raise fan 2 when heater demand < lo x heater max
   hi: [0.2, 1, 0.89],      // fan loop: lower fan 2 when heater demand > hi x heater max
   step: [1, 20, 5],        // fan loop step, %

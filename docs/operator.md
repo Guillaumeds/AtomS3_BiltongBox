@@ -67,7 +67,8 @@ curl -s -X PATCH https://box.briefbudget.com/api/sessions/ID -H 'content-type: a
 |---|---|---|---|
 | kc | 0.5–40 | 6 | PI gain, heater % per %RH |
 | ti | 60–3600 s | 300 | PI integral time |
-| per | 120–1800 s | 360 | heater time-proportioning period (relay switch-ons ≈ 86400/per a day) |
+| per | 30–1800 s | 360 | heater time-proportioning period (relay switch-ons ≈ 86400/per a day) |
+| sw | 5–60 s | 30 | shortest heater on/off piece, also the relay lockout after OFF (firmware ≥ the build after 2026.12.05.61) |
 | lo, hi | 0.1–0.9, 0.2–1 | 0.5, 0.89 | fan 2 goes up when heater demand < lo × heater max, down when > hi × heater max |
 | step | 1–20 % | 5 | fan 2 step |
 | l2 | 5–120 min | 15 | fan loop interval |
@@ -86,7 +87,12 @@ Rules:
 - Never: switch drying off, end the session, raise `t_cap` above 25 °C, drop fan minimums below fan 1 20 % /
   fan 2 17 %, or change the RH targets. Those are the owner's.
 - Raising the fan minimums, `heat_max`, and every `params` value are Claude's to change.
-- Firmware changes (`firmware/biltong-box.yaml`) only for a bug or a controller change that params can't express.
+- **Owner, 5 Dec: Claude has full autonomy** over firmware, algorithms and settings within the two hard limits.
+  Out of the RH band for up to 2 h is acceptable (no mould risk in that time), so experiment freely.
+  Relay wear is no concern for this run (a MOSFET will replace it in a few months).
+- Owner's earlier experience: a thermostat switching at ±0.1 °C (very short, frequent heat pulses) with the fans
+  near full speed gave low, stable RH. Worth testing: short `per` and `sw`, fan minimums raised.
+- Firmware changes (`firmware/biltong-box.yaml`): free (owner's go-ahead), but each must build and be verified.
   Validate with `esphome config` (install the version pinned as `ESPHOME_VERSION` in the workflow), push to `main`
   (authorised by the owner for this purpose), and check that a new version appears in
   `https://guillaumeds.github.io/AtomS3_BiltongBox/firmware/manifest.json` and in `fw` of the next readings.
