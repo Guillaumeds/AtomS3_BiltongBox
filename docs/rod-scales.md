@@ -29,8 +29,8 @@ weight wherever the meat hangs.
 - Each scale sees about half a bar: ~0.8 kg of fresh meat plus half the bar's weight, well inside 5 kg (knocks when
   hanging the meat are fine).
 - Hooks sliding along the bar shift weight between the two ends; the sum doesn't change.
-- Keep the scales out of the drips (above the meat zone, at the walls). The electronics are open: wipe off spice dust,
-  keep the 1 spare-scale budget in mind.
+- Keep the scales out of the drips (above the meat zone, at the walls). The electronics are open: wipe off spice dust;
+  a 7th scale as a spare (€6) saves a wait if one corrodes.
 
 ## Setup (once)
 
