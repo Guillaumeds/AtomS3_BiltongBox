@@ -26,7 +26,7 @@ Powered from the main Grove hub's spare port (5 V), not from the mux.
 | 10 | 170-U177 | M5Stack Mini Scales Unit (5 kg, I2C, 20 cm Grove cable incl.) | 5.98 | 6 | 12 | https://www.mouser.ie/ProductDetail/170-U177 |
 | 11 | 170-U006 | M5Stack 1-to-3 Grove hub | ~3.20 | 3 | 7 | https://www.mouser.ie/ProductDetail/170-U006 |
 | 12 | 170-A034-C | M5Stack Grove cable 50 cm (check: may be a 2-pack) | ~1.70 | 3 | 7 | https://www.mouser.ie/ProductDetail/170-A034-C |
-| | | **Total** | | **≈ €51** | **≈ €116** | |
+| | | **Total** | | **≈ €51** | **≈ €106** | |
 
 If A034-C is a 2-pack, order half the number. Local: M3 screws, small aluminium angles or hardwood blocks
 (one per scale), a 1 kg reference weight (bag of sugar).
