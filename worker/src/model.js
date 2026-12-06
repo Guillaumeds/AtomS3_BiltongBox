@@ -68,7 +68,13 @@ export const PARAMS = {
   l2: [5, 120, 15],        // fan loop interval, min
   trial: [0, 1, 1],        // fan 1 split trials (90 min at 100 % every 6 h)
   ctl: [0, 3, 0],          // RH the PI loop holds: 0 average, 1 wettest sensor, 2 driest, 3 middle sensor
+  algo: [0, 3, 0],         // 0 firmware loops; 1+ cloud controller in worker/src/control.js (1 pi, 2 even, 3 steady)
+  win: [10, 180, 30],      // cloud hill-climb window, min (algo 2, 3)
+  step2: [2, 20, 10],      // cloud hill-climb fan 2 step, % (algo 2, 3)
+  tau: [1, 60, 10],        // algo 3: heater duty smoothing, min
 };
+// Params the firmware reads from the plan line (the rest are for the cloud controller only).
+export const FW_PARAMS = ['kc', 'ti', 'per', 'sw', 'lo', 'hi', 'step', 'l2', 'trial', 'ctl'];
 export function cleanParams(o) {
   const out = {};
   for (const [k, v] of Object.entries(o || {})) {
@@ -87,7 +93,9 @@ export function planLine(plan) {
   const f = (x) => Number(x).toFixed(1);
   if (plan.mode === 'rh')
     return `plan=2 dry=1 h=${f(plan.h_target)} t_cap=${f(plan.t_cap)} f1=${f(plan.fan1_min)} f2=${f(plan.fan2_min)} heat=${f(plan.heat_max)}` +
-      Object.entries(plan.params || {}).map(([k, v]) => ` ${k}=${Number(v).toFixed(k === 'lo' || k === 'hi' ? 2 : 1)}`).join('');
+      Object.entries(plan.params || {}).filter(([k]) => FW_PARAMS.includes(k))
+        .map(([k, v]) => ` ${k}=${Number(v).toFixed(k === 'lo' || k === 'hi' ? 2 : 1)}`).join('') +
+      (plan.cmd ? ` cu=${f(plan.cmd.u)} cf1=${f(plan.cmd.f1)} cf2=${f(plan.cmd.f2)}` : '');
   return `plan=1 dry=1 t_min=${f(plan.t_min)} t_max=${f(plan.t_max)} h_min=${f(plan.h_min)} h_max=${f(plan.h_max)}`;
 }
 

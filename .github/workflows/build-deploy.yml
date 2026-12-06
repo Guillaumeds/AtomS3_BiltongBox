@@ -47,13 +47,35 @@ jobs:
             firmware/.esphome
           key: esphome-${{ env.ESPHOME_VERSION }}-${{ hashFiles('firmware/*.yaml', 'firmware/*.h') }}
           restore-keys: esphome-${{ env.ESPHOME_VERSION }}-
+      # A push that doesn't touch the firmware republishes the firmware already live (same version), so the box
+      # doesn't install a new build and restart for a docs or website change.
+      - name: Reuse the published firmware if its sources are unchanged
+        run: |
+          SRC=$(cat firmware/*.yaml firmware/*.h firmware/ui/* tools/embed_ui.py tools/make_manifest.py | sha256sum | cut -c1-16)
+          SRC="$SRC-$ESPHOME_VERSION"
+          echo "SRC_HASH=$SRC" >> "$GITHUB_ENV"
+          mkdir -p dist/firmware
+          if [ "$(curl -sf "$BASE_URL/firmware/source.sha" || true)" = "$SRC" ] \
+             && curl -sf "$BASE_URL/firmware/manifest.json" -o dist/firmware/manifest.json \
+             && curl -sf "$BASE_URL/firmware/biltong-box.ota.bin" -o dist/firmware/biltong-box.ota.bin \
+             && curl -sf "$BASE_URL/firmware/biltong-box.factory.bin" -o dist/firmware/biltong-box.factory.bin; then
+            echo "$SRC" > dist/firmware/source.sha
+            V=$(python3 -c 'import json;print(json.load(open("dist/firmware/manifest.json"))["version"])')
+            echo "FW_VERSION=$V" >> "$GITHUB_ENV"
+            echo "REUSE=1" >> "$GITHUB_ENV"
+            echo "::notice::Firmware sources unchanged: republishing $V"
+          else
+            rm -rf dist/firmware/*
+            echo "FW_VERSION=$(date -u +%Y.%m.%d).${{ github.run_number }}" >> "$GITHUB_ENV"
+          fi
       - name: Install ESPHome
+        if: env.REUSE != '1'
         run: pip install "esphome==${ESPHOME_VERSION}"
       - name: Embed control page
+        if: env.REUSE != '1'
         run: python3 tools/embed_ui.py
-      - name: Version
-        run: echo "FW_VERSION=$(date -u +%Y.%m.%d).${{ github.run_number }}" >> "$GITHUB_ENV"
       - name: Compile
+        if: env.REUSE != '1'
         env:
           AP_PASSWORD: ${{ secrets.AP_PASSWORD }}
           INGEST_TOKEN: ${{ secrets.INGEST_TOKEN }}
@@ -70,7 +92,10 @@ jobs:
             exit 1
           fi
       - name: Package firmware + manifest
-        run: python3 tools/make_manifest.py firmware/.esphome/build dist/firmware "$FW_VERSION" "$BASE_URL"
+        if: env.REUSE != '1'
+        run: |
+          python3 tools/make_manifest.py firmware/.esphome/build dist/firmware "$FW_VERSION" "$BASE_URL"
+          echo "$SRC_HASH" > dist/firmware/source.sha
       - uses: actions/upload-artifact@v4
         with:
           name: biltong-box-firmware-${{ env.FW_VERSION }}

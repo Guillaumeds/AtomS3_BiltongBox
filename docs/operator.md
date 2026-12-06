@@ -88,6 +88,23 @@ curl -s -X PATCH https://box.briefbudget.com/api/sessions/ID -H 'content-type: a
 | l2 | 5–120 min | 15 | fan loop interval |
 | trial | 0/1 | 1 | fan 1 at 100 % for 90 min every 6 h |
 | ctl | 0–3 | 0 | RH held: 0 average, 1 wettest sensor, 2 driest, 3 middle |
+| algo | 0–3 | 0 | **who controls:** 0 the firmware's loops; 1–3 a cloud controller (`worker/src/control.js`): 1 `pi` (the firmware's loops run in the cloud), 2 `even` (heater PI + fan 2 hill-climbs on the RH spread), 3 `steady` (as 2, heater duty smoothed) |
+| win | 10–180 min | 30 | algo 2/3: hill-climb window (fan 2 held, mean spread compared with the last window) |
+| step2 | 2–20 % | 10 | algo 2/3: fan 2 step per window |
+| tau | 1–60 min | 10 | algo 3: heater duty smoothing time constant |
+
+**Cloud controller (algo ≥ 1).** Each reading (≈ 1/min) the Worker runs the chosen algorithm and sends
+`cu= cf1= cf2=` (heater %, fan 1 %, fan 2 %) on the plan line. The box follows it while it is less than 3 min old,
+and falls back to its own loops when the cloud goes quiet (Wi-Fi). The 25 °C cap on the hottest sensor, the fan
+minimums and the heater period (`per`, `sw`) stay on the box. Readings show `cloud=1` while it is in charge;
+`/api/live` → `control` shows the algorithm's state (e.g. the hill-climb history). The hill-climb can only move fan 2
+between `fan2_min` and 100: lower `fan2_min` (not below 17) to give it room. **New or changed algorithms: edit
+`worker/src/control.js`, add a test in `worker/src/model.test.js`, run `npm test`, push to main: live in ~2 min, no
+firmware build, no box restart.** Prefer this over firmware changes.
+
+**Firmware pushes restart the box** (about 1 min, heater and PI state are kept). A push that doesn't change the
+firmware sources (`firmware/`, `tools/embed_ui.py`, `tools/make_manifest.py`) republishes the same version, so docs
+and website pushes no longer restart it.
 
 `params` replaces the whole object: always send every key you want to keep. Session fields that can also be
 changed: `day_h`, `night_h`, `t_cap` (also set `day_t_hi` and `night_t_hi` to the same value), `heat_max`,

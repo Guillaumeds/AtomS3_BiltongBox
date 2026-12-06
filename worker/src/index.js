@@ -1,6 +1,7 @@
 // Biltong Box Worker: ingest from the AtomS3, drying sessions + diary, media in R2, JSON API for the site.
 // Static files (site, install page, firmware) are served from ../public by Workers Assets.
 
+import { controlStep } from './control.js';
 import {
   planAt, planLine, cleanParams, sessionEnd, absHum, dewPoint, vpd, airflow, waterRate, waterRemoved, spread, inBand,
 } from './model.js';
@@ -103,7 +104,7 @@ async function advanceStatuses(db, t) {
 // ---------- readings ----------
 const READING_KEYS = ['t_front', 'h_front', 't_mid', 'h_mid', 't_back', 'h_back', 't_out', 'h_out', 't_avg', 'h_avg',
   'fan1', 'fan2', 'rpm1', 'rpm2', 'heater', 'humid', 'drying', 'manual', 't_min', 't_max', 'h_min', 'h_max', 'rssi', 'uptime_s',
-  'rh_mode', 'h_target', 'duty', 'relays', 'f2_set', 'f1_trial', 'ctrl', 'h_ctl'];
+  'rh_mode', 'h_target', 'duty', 'relays', 'f2_set', 'f1_trial', 'ctrl', 'h_ctl', 'cloud'];
 const RANGES = { t: [-40, 90], h: [0, 100], fan: [0, 100], rpm: [0, 20000], flag: [0, 1], rssi: [-120, 0], uptime_s: [0, 1e10],
   duty: [0, 100], relays: [0, 1e9], f2_set: [0, 100], ctrl: [0, 9] };
 const rangeOf = (k) => (RANGES[k] ? RANGES[k] : k.startsWith('t_') ? RANGES.t : k.startsWith('h_') ? RANGES.h : k.startsWith('fan') ? RANGES.fan
@@ -171,27 +172,41 @@ async function ingest(req, env) {
     row[k] = num(v, lo, hi);
   }
   const keys = Object.keys(row);
-  await env.DB.batch([
+  const stmts = [
     env.DB.prepare(`INSERT OR REPLACE INTO readings (${keys.join(',')}) VALUES (${keys.map(() => '?').join(',')})`).bind(...keys.map((k) => row[k])),
     env.DB.prepare('INSERT OR REPLACE INTO live (id, ts, body) VALUES (1, ?, ?)').bind(t, JSON.stringify(b).slice(0, 20000)),
-  ]);
+  ];
+  // Cloud controller (session params algo >= 1): its command rides on the plan line. Any error: the box stays local.
+  if (plan?.mode === 'rh' && plan.drying && plan.params?.algo >= 1 && !b.manual) {
+    try {
+      const prev = await env.DB.prepare('SELECT state FROM ctl_state WHERE id = 1').first();
+      const res = controlStep(prev ? JSON.parse(prev.state) : null, row, plan);
+      if (res) {
+        plan.cmd = res.cmd;
+        stmts.push(env.DB.prepare('INSERT OR REPLACE INTO ctl_state (id, ts, state) VALUES (1, ?, ?)').bind(t, JSON.stringify(res.state)));
+      }
+    } catch (e) { console.log('control', e?.message); }
+  }
+  await env.DB.batch(stmts);
   // The firmware follows the plan unless it's in manual mode.
   return text(planLine(plan));
 }
 
 async function live(env) {
   const t = now();
-  const [r, l, s, n] = await Promise.all([
+  const [r, l, s, n, c] = await Promise.all([
     env.DB.prepare('SELECT * FROM readings ORDER BY ts DESC LIMIT 1').first(),
     env.DB.prepare('SELECT ts, body FROM live WHERE id = 1').first(),
     currentSession(env.DB, t),
     nextSession(env.DB, t),
+    env.DB.prepare('SELECT ts, state FROM ctl_state WHERE id = 1').first().catch(() => null),
   ]);
-  let raw = null;
+  let raw = null, control = null;
+  try { control = c ? { ts: c.ts, ...JSON.parse(c.state) } : null; } catch { /* ignore */ }
   try { raw = l ? JSON.parse(l.body) : null; } catch { /* ignore */ }
   return json({
     now: t, reading: r, age_s: r ? t - r.ts : null, derived: derive(r), raw,
-    session: s, plan: planAt(s, t), next: n,
+    session: s, plan: planAt(s, t), next: n, control,
   });
 }
 

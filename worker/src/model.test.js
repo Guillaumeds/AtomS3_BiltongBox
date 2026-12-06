@@ -75,3 +75,35 @@ test('session params ride on the plan line and are range-checked', async () => {
   assert.match(line, / kc=4\.0 /); assert.match(line, / ctl=1\.0/); assert.match(line, / ti=300\.0 /);
   assert.throws(() => cleanParams({ kc: 99 })); assert.throws(() => cleanParams({ nope: 1 }));
 });
+
+import { controlStep, ALGOS } from './control.js';
+test('cloud control: algo 0 sends nothing, algo 1-3 send a clamped command on the plan line', () => {
+  const plan = { drying: true, mode: 'rh', session_id: 1, h_target: 60, heat_max: 90, t_cap: 25, fan1_min: 20, fan2_min: 17,
+    params: { kc: 6, ti: 300, per: 60, sw: 15, lo: 0.5, hi: 0.89, step: 5, l2: 15, trial: 1, ctl: 0, algo: 0, win: 30, step2: 10, tau: 10 } };
+  const r = { ts: 1000, h_front: 55, h_mid: 62, h_back: 66, t_front: 24, t_mid: 22, t_back: 20, f2_set: 50 };
+  assert.equal(controlStep(null, r, plan), null);
+  for (const a of Object.keys(ALGOS)) {
+    const p = { ...plan, params: { ...plan.params, algo: Number(a) } };
+    let st = null, res;
+    for (let i = 0; i < 120; i++) { res = controlStep(st, { ...r, ts: 1000 + i * 60 }, p); st = res.state; }
+    assert.ok(res.cmd.u >= 0 && res.cmd.u <= 90, `algo ${a} u`);
+    assert.ok(res.cmd.f2 >= 17 && res.cmd.f2 <= 100, `algo ${a} f2`);
+    assert.ok(res.cmd.f1 >= 20, `algo ${a} f1`);
+    const line = planLine({ ...p, cmd: res.cmd });
+    assert.match(line, / cu=\d+\.\d cf1=\d+\.\d cf2=\d+\.\d$/);
+    assert.ok(!/ algo=| win=| tau=/.test(line), 'cloud-only params stay off the plan line');
+  }
+  // too hot anywhere: heater 0
+  const hot = controlStep(null, { ...r, t_front: 25.5 }, { ...plan, params: { ...plan.params, algo: 2 } });
+  assert.equal(hot.cmd.u, 0);
+});
+test('cloud control: hill-climb turns round when the spread gets worse', () => {
+  const plan = { drying: true, mode: 'rh', session_id: 1, h_target: 60, heat_max: 90, t_cap: 25, fan1_min: 20, fan2_min: 17,
+    params: { kc: 6, ti: 300, algo: 2, win: 10, step2: 10, tau: 10 } };
+  let st = null, ts = 0;
+  const run = (spread, mins) => { for (let i = 0; i < mins; i++) { ts += 60; st = controlStep(st, { ts, h_front: 60 - spread / 2, h_mid: 60, h_back: 60 + spread / 2, t_front: 22, t_mid: 22, t_back: 22, f2_set: 60 }, plan).state; } };
+  run(10, 11); const f2a = st.f2;            // first window: step down (dir -1)
+  run(5, 10); const f2b = st.f2;             // better: keep going down
+  run(9, 10); const f2c = st.f2;             // worse: turn round
+  assert.ok(f2b < f2a && f2c > f2b, `${f2a} ${f2b} ${f2c}`);
+});
