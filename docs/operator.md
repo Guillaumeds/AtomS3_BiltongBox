@@ -64,6 +64,8 @@ periods), `f2_set` (fan 2 from the slow loop), `fan1`, `fan2` (% commands), `rpm
   Even humidity means bringing this spot toward the others. If another spot looks worse, tell the owner, who
   will move the watched row there. Read the diary for the owner's prep and recipe (session `recipe` field).
 - The owner weighs the watched row every day at noon (7 pieces on 7 hooks of 7 g = 49 g; the owner reports scale readings with the plate zeroed, hooks included: subtract 49 g. Diary weights are meat only: start 1525 g at 11:55 on 5 Dec, 1245 g at 11:16 on 6 Dec).
+- Owner's eye, 6 Dec noon: top level, middle and back rows slightly drier than the front row by the glass. Confirms
+  the glass spot as the worst; ask the owner now and then whether the difference is shrinking.
 - Later experiment (owner's idea): move the sensors to other positions for a few days each to map the box.
 
 ## 3. Act (small, one change at a time, explain it)
