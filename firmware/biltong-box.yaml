@@ -334,9 +334,9 @@ globals:
     type: float
     restore_value: true
     initial_value: "20"
-  - id: h_ramp              # RH target in force: follows rh_target at <= 5 %/h
+  - id: h_ramp              # RH target in force: follows rh_target at <= 5 %/h (kept through restarts)
     type: float
-    restore_value: false
+    restore_value: true
     initial_value: "NAN"
   - id: pi_i                # PI integral (heater %), kept through restarts/OTA so the heater resumes where it was
     type: float
@@ -1329,7 +1329,9 @@ script:
               if (std::isnan(id(pi_i)) || id(pi_i) < 0 || id(pi_i) > 100) id(pi_i) = 0;   // restored value: resume
               id(l2_sum) = 0; id(l2_n) = 0; id(l2_at) = nowms;
               id(f2_set) = (std::isnan(id(f2_set)) || id(f2_set) > 100) ? f2min : std::max(f2min, id(f2_set));
-              id(h_ramp) = std::isnan(h) ? id(rh_target) : h;   // start from where the box is
+              // After a restart, carry on from the saved ramp; only a real start (nothing saved) ramps from the
+              // target. Never from the first sensor reading: at boot that can be one sensor alone.
+              if (std::isnan(id(h_ramp)) || id(h_ramp) < 20 || id(h_ramp) > 95) id(h_ramp) = id(rh_target);
             }
             // target ramp, <= 5 %RH per hour
             float hs = id(rh_target), stp = 5.0f / 3600.0f * dt;
