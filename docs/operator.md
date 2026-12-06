@@ -52,7 +52,11 @@ periods), `f2_set` (fan 2 from the slow loop), `fan1`, `fan2` (% commands), `rpm
   spread is caused by temperature spread, so even out temperature.
 - Which sensor is hottest/driest, heater duty, fan levels, `ctrl` codes, fan 1 trials (spread during
   `f1_trial=1` vs the 90 min before), fan stalls (rpm ≈ 0 while commanded), data gaps (Wi-Fi), relay count rate.
-- Door openings show as a sudden RH jump toward ambient on all sensors: ignore those minutes.
+- **Door openings are normal:** the owner opens the doors to feel the meat 3–5+ times a day (confirmed 5 Dec, e.g.
+  around 21:00). They show as a sudden jump of temperature and RH toward the room on the sensors, the front one
+  first. Find them in the data (RH or T step of a few % / °C within 1–2 min that recovers within ~10–15 min), list
+  them in the entry, and leave out those minutes plus 15 min after when judging an experiment or a fan 1 trial.
+  Don't ask the owner about them unless a jump doesn't recover.
 - Weights in the diary (`kind: weight`) give the drying curve; compare with the water-removed estimate.
 - **Worst spot (run 1):** the owner watches the top row against the front glass, probably the coolest and most
   humid place, with no sensor. Estimate it every check: AH = mean AH of the three inside sensors (AH is nearly
