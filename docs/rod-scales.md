@@ -6,20 +6,26 @@ air-based water estimate (which read ~3× high on day 1).
 
 ## Layout
 
-The 3 bars run left to right at the same height (front ≈ 2 cm behind the glass, middle, back; see `GEO.barZ` in
-`worker/public/flow.js`). Each bar rests at both ends on a scale, so the two readings add up to the bar's full
-weight wherever the meat hangs.
+Each bar rests at both ends on a scale, so the two readings add up to the bar's full weight wherever the meat hangs.
+
+**Power: the scales go on the main Grove bus, not on the mux.** The mux ports are fed from GPIO G38, which can only
+supply a few mA (enough for sensors). Each scale draws roughly 10–15 mA at 5 V, so they hang off the spare (third)
+port of the existing main Grove hub (AtomS3 → hub → relay, mux, **spare**), which carries USB 5 V. Their addresses
+(0x30 and up) don't clash with the relay (0x26) or the mux (0x70).
 
 ```
- left wall                                   right wall
- [hub L]─┬─ scale L-front ══ front bar ══ scale R-front ─┬─[hub R]
-         ├─ scale L-mid   ══ mid bar   ══ scale R-mid   ─┤
-         └─ scale L-back  ══ back bar  ══ scale R-back  ─┘
-   │                                                        │
- 100 mm Grove→STEMMA + Qwiic Adapter + 500 mm Qwiic        same
-   │                                                        │
- GPIO board's 2nd Qwiic port (mux 7)        bottom-back SHT41's 2nd port (mux 5)
+ main Grove hub (spare port) ──50 cm── split hub ──┬──50 cm── left hubs ── scales at the left ends
+                                                    └──50 cm── right hubs ── scales at the right ends
 ```
+
+Each M5Stack hub has 1 input and 3 outputs. Per side: 3 bars → 1 hub (3 scales); 6 bars → 3 hubs chained
+(2 scales + link, 2 scales + link, 2 scales). The scales' own 20 cm cables reach from a hub to the bars near it.
+
+5 V budget: 12 scales ≈ 0.2 A on top of the AtomS3 and relay, inside the 1 A USB fuse (and less once the relay is
+replaced by the MOSFET modules).
+
+Check before buying: the scales' I2C pull-ups must go to 3.3 V, not 5 V (the ESP32 pins are not 5 V tolerant).
+M5Stack units normally pull up to their own 3.3 V; confirm on the schematic / with the first unit on the spare AtomS3.
 
 - **Mounting:** each scale (40 × 24 × 18 mm) screws onto a small aluminium angle or hardwood block on the side wall,
   in the bar's existing slot, with the M3 nuts that come with it. On top, a saddle (a short piece of aluminium angle
@@ -37,8 +43,7 @@ weight wherever the meat hangs.
 1. **Addresses.** Every scale ships at 0x26, the relay unit's address. With the spare AtomS3-Lite and a small setup
    firmware (Claude provides it), plug in one scale at a time: it is moved to 0x30…0x35 (register 0xFF) and labelled
    L-front 0x30, L-mid 0x31, L-back 0x32, R-front 0x33, R-mid 0x34, R-back 0x35.
-2. **Power check.** The scales are made for 5 V; the mux ports give 3.3 V. Try the first scale on the box before
-   fitting all six. Fallback: feed the hubs from the AtomS3's own 5 V Grove port.
+2. **Pull-up check** on the spare AtomS3 with the first scale (see above).
 3. **Calibrate.** Empty bars in place: tare all six. Put a 1 kg weight (bag of sugar) on each saddle in turn: the
    firmware stores each scale's factor.
 

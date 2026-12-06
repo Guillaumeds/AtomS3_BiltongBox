@@ -17,18 +17,19 @@ Use the links on the laptop to rebuild it.
 
 Total with 2 door contacts: about **€59.87**.
 
-### Rod weighing: 3 rods, 2 scales per rod (design: docs/rod-scales.md)
+### Rod weighing, 2 scales per rod (design: docs/rod-scales.md)
 
-| # | Qty | Mouser No | Part | Unit € | Link |
-|---|---|---|---|---|---|
-| 10 | 6 | 170-U177 | M5Stack Mini Scales Unit (5 kg load cell + HX711 + I2C, 20 cm Grove cable incl.) | 5.98 | https://www.mouser.ie/ProductDetail/170-U177 |
-| 11 | 2 | 170-U006 | M5Stack 1-to-3 Grove hub (one per side wall) | ~3.20 | https://www.mouser.ie/ProductDetail/170-U006 |
-| 12 | 2 | 485-4528 | Adafruit Grove → STEMMA QT cable 100 mm | 1.68 | https://www.mouser.ie/ProductDetail/485-4528 |
-| 13 | 2 | 474-DEV-14495 | SparkFun Qwiic Adapter (joiner) | 1.42 | https://www.mouser.ie/ProductDetail/474-DEV-14495 |
-| 14 | 2 | 474-PRT-17257 | SparkFun Qwiic cable 500 mm | 2.44 | https://www.mouser.ie/ProductDetail/474-PRT-17257 |
+Powered from the main Grove hub's spare port (5 V), not from the mux.
 
-About **€53.40**; whole basket about **€113** (free shipping). Local: M3 screws, 6 small aluminium angles or hardwood
-blocks, and a 1 kg reference weight (a 1 kg bag of sugar or flour works).
+| # | Mouser No | Part | Unit € | 3 rods | 6 rods | Link |
+|---|---|---|---|---|---|---|
+| 10 | 170-U177 | M5Stack Mini Scales Unit (5 kg, I2C, 20 cm Grove cable incl.) | 5.98 | 6 | 12 | https://www.mouser.ie/ProductDetail/170-U177 |
+| 11 | 170-U006 | M5Stack 1-to-3 Grove hub | ~3.20 | 3 | 7 | https://www.mouser.ie/ProductDetail/170-U006 |
+| 12 | 170-A034-C | M5Stack Grove cable 50 cm (check: may be a 2-pack) | ~1.70 | 3 | 7 | https://www.mouser.ie/ProductDetail/170-A034-C |
+| | | **Total** | | **≈ €51** | **≈ €116** | |
+
+If A034-C is a 2-pack, order half the number. Local: M3 screws, small aluminium angles or hardwood blocks
+(one per scale), a 1 kg reference weight (bag of sugar).
 
 ## Still to choose
 
