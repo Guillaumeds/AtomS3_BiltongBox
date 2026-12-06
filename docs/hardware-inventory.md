@@ -367,3 +367,23 @@ Decide: drop fan tach, or split functions across a second AtomS3-Lite (3 were bo
 - DFRobot A02YYUW (SEN0311): https://wiki.dfrobot.com/_A02YYUW_Waterproof_Ultrasonic_Sensor_SKU_SEN0311
 - DFRobot Gravity AC current sensor (SEN0211): https://wiki.dfrobot.com/sen0211/
 - Sensirion SHT4x datasheet (sensirion.com)
+
+## 7. Planned upgrade (Dec 2026): more sensors, door switch, LEDs, MOSFET heater
+
+Everything plugs into the free mux ports 4–7; nothing new is wired into the control box. Mouser numbers marked ✓ were
+seen on Mouser; the others follow Mouser's pattern and must be checked when ordering.
+
+| Qty | Mouser No | Part | Use |
+|---|---|---|---|
+| 3 | 485-5665 (check) | Adafruit SHT45 STEMMA QT | Top-front by the glass (mux 4), bottom-back (mux 5), exhaust in the top fan box (mux 6) |
+| 3 | 485-5385 ✓ (bought before) | STEMMA QT cable 400 mm | Mux → new sensors (join with 474-DEV-14495 + 474-PRT-17257 500 mm if longer) |
+| 1 | 485-4401 ✓ | STEMMA QT cable 200 mm | Mux 7 → GPIO board |
+| 1 | 485-5346 ✓ | Adafruit MCP23017 STEMMA QT (16 GPIO, push-pull) | Door input + heater and LED outputs. Chosen over the PCF8574: its outputs drive 3.3 V high, which the MOSFET modules need |
+| 1 | 485-375 ✓ | Adafruit magnetic door contact (reed, NO) | Door → MCP23017 input (internal pull-up) |
+| 2 | 426-DFR0457 (check) | DFRobot Gravity MOSFET power controller (5–36 V, up to 20 A, control 3.3–10 V, PWM ≤ 1 kHz) | Heater pads (≈10 A at 12 V, heat sink advised above 10 A) and the LED strip |
+| 1 | search "2455RP" | Honeywell 2455RP bimetal thermostat, NC, opens 50 °C, 10 A (or similar) | Hardware over-temperature cut-out on the trays, in series with the heater |
+| – | local | 12 V LED strip | Lights when the door opens |
+
+Heater on the 12 V side: the PSU stays on, the MOSFET switches the pads. The firmware pulses it about once a second,
+so the trays get steady proportional heat (the most even state seen in run 1). MCP23017 address 0x20; it has no
+all-call address that clashes with the mux (the PCA9685 does: avoid it).
