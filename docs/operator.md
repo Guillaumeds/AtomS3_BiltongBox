@@ -79,8 +79,11 @@ picks the fan combination (fan learner: Thompson sampling over fan 1 {60, 80, 10
 held `dwell` min, scored on RH spread, memory in `/api/brain`, kept across batches); the box holds the temperature
 with its 0.1 °C thermostat. Every hour Claude reads everything, refits the models on all the data, researches one new
 idea, and changes the algorithm itself when the data says so. Be creative: don't repeat the same experiment path.
-Run-1 facts the learner was seeded with: RH spread = 2.5 x (front - back °C) + 3.7 (R² 0.92); the front-back
-difference follows the fan combination, not the heater; best seen 100/70 (6.4 % mean spread), worst ~38/95 (21 %).
+Run-1 facts the learner was seeded with: RH spread = 2.5 x (t_front - t_back) + 3.7 (R² 0.92). NB the sensors are
+front = LOW (near the heated floor), back = HIGH: this is a bottom-to-top (stratification) difference, not front vs back.
+The heated trays cover the whole floor (owner, 7 Dec), and the front is glass, the back wood: the cold glass makes the
+top-front by the glass the coolest, wettest spot (owner's eye agrees), which no sensor sees yet (SHT45 planned there).
+The bottom-top difference follows the fan combination (mixing), not the heater; best seen 100/70 (6.4 % mean spread), worst ~38/95 (21 %).
 
 ## 3. Act (small, one change at a time, explain it)
 
