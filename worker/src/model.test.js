@@ -93,9 +93,11 @@ test('cloud control: algo 0 sends nothing, algo 1-3 send a clamped command on th
     assert.match(line, / cu=\d+\.\d cf1=\d+\.\d cf2=\d+\.\d$/);
     assert.ok(!/ algo=| win=| tau=/.test(line), 'cloud-only params stay off the plan line');
   }
-  // too hot anywhere: heater 0
-  const hot = controlStep(null, { ...r, t_front: 25.5 }, { ...plan, params: { ...plan.params, algo: 2 } });
-  assert.equal(hot.cmd.u, 0);
+  // cap on the inside average (t_cap) and 30 °C on any one sensor
+  const p2 = { ...plan, params: { ...plan.params, algo: 2 } };
+  assert.ok(controlStep(null, { ...r, t_front: 27 }, p2).cmd.u > 0, 'one warm sensor, average under the cap: heat allowed');
+  assert.equal(controlStep(null, { ...r, t_front: 26, t_mid: 25.5, t_back: 25 }, p2).cmd.u, 0, 'average over the cap');
+  assert.equal(controlStep(null, { ...r, t_front: 30.5 }, p2).cmd.u, 0, 'one sensor over 30 °C');
 });
 test('cloud control: hill-climb turns round when the spread gets worse', () => {
   const plan = { drying: true, mode: 'rh', session_id: 1, h_target: 60, heat_max: 90, t_cap: 25, fan1_min: 20, fan2_min: 17,

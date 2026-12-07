@@ -1355,11 +1355,11 @@ script:
               const float Kc = id(p_kc), Ti = id(p_ti), Tt = id(p_ti);  // defaults SIMC: k ~ -0.15 %RH/W, tau ~ 5 min
               float v = Kc * e + id(pi_i);
               u = std::min(std::max(v, 0.0f), hmaxd);
-              if (tmx > id(t_cap_v)) { u = 0; code = 3; }   // hard cap on the hottest inside sensor (owner: nowhere above 25 °C)
+              if (t > id(t_cap_v) || tmx > T_ABS) { u = 0; code = 3; }   // owner (6 Dec): inside AVERAGE <= t_cap (25 °C), no sensor above 30 °C
               id(pi_i) += Kc * e * dt / Ti + (u - v) * dt / Tt;  // back-calculation anti-windup
             }
             // cloud command (algorithm running on box.briefbudget.com): replaces the local loops while fresh.
-            // The 25 °C cap (code 3), missing sensors (code 4) and the fan minimums stay local.
+            // The temperature cap (code 3: average > t_cap or any sensor > 30 °C), missing sensors (code 4) and the fan minimums stay local.
             bool cloud = id(cmd_at) != 0 && nowms - id(cmd_at) < 180000UL && id(cmd_u) >= 0;
             if (cloud && code != 3 && code != 4) {
               float uc = std::min(std::max(id(cmd_u), 0.0f), hmaxd);

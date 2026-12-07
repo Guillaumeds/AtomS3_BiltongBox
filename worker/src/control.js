@@ -1,6 +1,6 @@
 // Cloud controllers: run on every reading the box sends (about once a minute) and return the heater duty and fan
 // levels it should use. The firmware applies them while they are fresh (< 3 min) and keeps its own safety: the
-// 25 °C cap on the hottest sensor, the fan minimums, and its local controller as a fallback when the cloud is quiet.
+// temperature cap (inside average <= t_cap, no sensor above 30 °C), the fan minimums, and its local controller as a fallback when the cloud is quiet.
 // New algorithms go here: no firmware build, live within a minute of deploying. Pick one with session params `algo`.
 //
 //   algo 0  local: the firmware's own loops (no command sent)
@@ -19,6 +19,11 @@ function rhAvg(r) {
   const h = INSIDE.map((k) => r[`h_${k}`]).filter((v) => v != null && Number.isFinite(v));
   return h.length ? h.reduce((a, b) => a + b, 0) / h.length : null;
 }
+function tAvg(r) {
+  const t = INSIDE.map((k) => r[`t_${k}`]).filter((v) => v != null && Number.isFinite(v));
+  return t.length ? t.reduce((a, b) => a + b, 0) / t.length : null;
+}
+export const T_ABS = 30;   // owner's absolute limit for any single sensor; t_cap applies to the inside average
 function tMax(r) {
   const t = INSIDE.map((k) => r[`t_${k}`]).filter((v) => v != null && Number.isFinite(v));
   return t.length ? Math.max(...t) : null;
@@ -31,7 +36,7 @@ function pi(st, r, plan, p, dt) {
   const e = h - target;
   const v = p.kc * e + (st.i ?? 0);
   let u = clamp(v, 0, hmax);
-  const hot = tMax(r) != null && tMax(r) > plan.t_cap;
+  const hot = (tAvg(r) != null && tAvg(r) > plan.t_cap) || (tMax(r) != null && tMax(r) > T_ABS);
   if (hot) u = 0;
   st.i = clamp((st.i ?? 0) + (p.kc * e * dt) / p.ti + ((u - v) * dt) / p.ti, -hmax, 2 * hmax);
   return { u, e, hot };
