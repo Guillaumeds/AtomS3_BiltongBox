@@ -220,6 +220,18 @@ export const ALGOS = {
     // f1x / f2x > 0: experiment override (Claude's hourly experiments); the learner keeps scoring what really ran
     const f1 = p.f1x > 0 ? p.f1x : arm.f1, f2 = p.f2x > 0 ? p.f2x : arm.f2;
     if (p.f1x > 0 || p.f2x > 0) { st.arm.f1 = f1; st.arm.f2 = f2; }
+    if (p.inner === 1) {
+      // inner loop in the cloud instead of the box's thermostat: PI on the inside average temperature -> heater %,
+      // spread by the box in short time-proportioning periods (per/sw), i.e. near-continuous moderate heat
+      // instead of full-power bursts (bursts let the heated floor overshoot and stratify the box).
+      const ta = tAvg(r);
+      if (ta == null) return { u: 0, f1, f2 };
+      const e = t - ta, hmax = plan.heat_max;
+      const v = p.kpu * e + (st.ui ?? r.duty ?? 0);
+      const u = clamp(v, 0, hmax);
+      st.ui = clamp((st.ui ?? r.duty ?? 0) + (p.kpu * e * dt) / p.tiu + ((u - v) * dt) / p.tiu, 0, hmax);
+      return { u, f1, f2 };   // no t: the box uses the duty path
+    }
     // u is only the fallback hand-back for the box's own PI if the cloud goes quiet
     return { u: r.duty ?? 0, t, f1, f2 };
   } },

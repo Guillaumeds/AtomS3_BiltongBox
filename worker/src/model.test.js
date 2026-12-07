@@ -189,3 +189,13 @@ test('heat_max 10 drops the thermostat target (heater off path)', () => {
   assert.equal(res.cmd.t, undefined);
   assert.ok(res.cmd.u <= 10);
 });
+
+test('cascade inner duty mode: no thermostat target, duty rises when below the target and stays within heat_max', () => {
+  const plan = { drying: true, mode: 'rh', session_id: 1, h_target: 50, heat_max: 95, t_cap: 25, fan1_min: 60, fan2_min: 40,
+    params: { algo: 4, hy: 0.1, kt: 0.1, tit: 1800, trate: 1, dwell: 60, fade: 0.98, tsoft: 28, inner: 1, kpu: 25, tiu: 600 } };
+  let st = null, res;
+  const r = { h_front: 58, h_mid: 62, h_back: 64, t_front: 22, t_mid: 21, t_back: 20, t_out: 17, h_out: 75, duty: 40 };
+  for (let i = 0; i < 5; i++) { res = controlStep(st, { ...r, ts: i * 60 }, plan); st = res.state; }
+  assert.equal(res.cmd.t, undefined);
+  assert.ok(res.cmd.u > 40 && res.cmd.u <= 95, `${res.cmd.u}`);
+});

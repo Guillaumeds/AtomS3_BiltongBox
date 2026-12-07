@@ -79,6 +79,9 @@ export const PARAMS = {
   tsoft: [20, 30, 28],     // algo 4: soft limit for the hottest single sensor, °C (the box cuts at 30)
   f1x: [0, 100, 0],        // algo 4: force fan 1 to this % (0 = the learner chooses); for experiments
   f2x: [0, 100, 0],        // algo 4: force fan 2 to this % (0 = the learner chooses)
+  inner: [0, 1, 0],        // algo 4: 0 the box's on/off thermostat holds the target; 1 cloud PI -> near-continuous duty (per/sw)
+  kpu: [5, 100, 25],       // algo 4 inner 1: heater % per °C below the target
+  tiu: [60, 3600, 600],    // algo 4 inner 1: integral time, s
   dwell: [30, 240, 60],    // algo 4 fan learner: minutes each fan combination is held (first 20 min settle, not scored)
   fade: [0.9, 1, 0.98],    // algo 4 fan learner: old evidence weight kept per new scored window
 };
