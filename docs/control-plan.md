@@ -128,3 +128,14 @@ Learned from the data (Claude's checks, 7 Dec); the hourly diary entries hold th
 - Guard: when any inside sensor is missing, the cascade aims 2 °C lower (the bottom over the floor is unwatched; measured: all-three avg 24.7 vs mid+top 22.9).
 - **A/B, 7 Dec 11:44–11:53 (same 22.75 °C target, bottom sensor missing):** middle–top gap with the fan ON 1.0 °C / 2.7 % RH, heater 50–75 %. Fan OFF: 2.5–2.8 °C / 7.3–7.9 % RH within 5 min, heater 65–83 %. The mixing fan cuts the layering to about a third and needs less heat. Keep it on (`mix` 1).
 - **With all three sensors, 7 Dec 12:13–12:26 (fan on, average climbing 22.5 → 24.8 °C):** bottom / mid / top 25.4 / 24.9 / 24.0 °C at the cap, RH 52.8 / 56.4 / 58.4 %, spread 5–5.6 % (17–20 % before the fan at the same average). The bottom is no longer the hot layer, so the 30 °C single-sensor limit and tsoft no longer bind. What limits RH now is only the 25 °C average cap: about 55–56 % at 24.8 °C with room air at 18 °C / 72 %; 50 % would need about 26 °C.
+
+### Temperature sweep (owner's request, 7 Dec, full fans, mixing fan on)
+
+| Step | Avg °C | RH % | Heater % | Spread % | Bottom/mid/top °C | Water in air g/m³ |
+|---|---|---|---|---|---|---|
+| 25 | 24.9 | 54.9 | about 70 | about 7 | 25.9/24.9/23.9 | 12.7 |
+| 26 | 25.8 | 53.5 | about 93 (when on) | 6.4 | 26.7/25.8/24.9 | 13.1 |
+
+- Room air 18.6–18.8 °C / 72 % throughout.
+- RH falls only about 1.5 %/°C because the water in the box air rises with temperature: warmer meat gives off water faster, so some of the extra heat goes into drying speed, not lower RH.
+- At full fans the heater is nearly maxed at about 26 °C. Higher averages need less airflow (fan sweep next).
