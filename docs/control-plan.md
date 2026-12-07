@@ -98,3 +98,24 @@ feedforward).
   accuracy for this kind of enclosure. This run measures them.
 - Food safety [S]: water activity ≤ 0.85 (USDA FSIS jerky guideline). 3–4 % vinegar in the marinade gave a > 5-log
   Salmonella reduction at 24 °C/55 % RH in 6–8 days (Karolenko 2020); 2 % did not. No minimum drying temperature applies.
+
+## 6. Findings, run 1 (5–11 Dec 2026)
+
+Learned from the data (Claude's checks, 7 Dec); the hourly diary entries hold the details.
+
+- **The RH spread is a temperature spread.** RH spread = 2.47 × (t_front − t_back) + 3.7 % (R² 0.92, 155 blocks
+  of 20 min). Water in the air is even across the sensors (within ~0.2 g/m³). The sensors are front = LOW, over the
+  heated floor, and back = HIGH, so this is bottom-to-top layering, plus the cold glass at the top front.
+- **The layering scales with floor heat.** 7 Dec 07:45–08:02: heater off → spread 18 → 8 % in 8 min (RH rises to
+  61 %); full heat again → the bottom climbs 22.7 → 28.6 °C in 7 min, spread back to 21 %. The trade-off is little
+  heat with ~9 % spread at RH ~60 %, or full heat with RH ~55 % at ~17–20 % spread.
+- **Two flow states.** On the night of 6 Dec (02:30–07:00) the box sat in a mixed state at 95 % steady heat: the
+  bottom (23.2 °C) was below the middle (25.0), spread 2.4–3.5 % for 5 h. It began right after a short heater-off.
+  Re-creating that (heater off 6 min, fans 100/70) on 7 Dec failed. Things changed since then: watched row re-hung
+  6 Dec 11:22, oven trays back on the heated trays 6 Dec 18:26. The geometry over the floor may matter most.
+- **Fans in the stratified state:** 100/100 → 15–17 %, 100/70 → 18–20 %, 60/70 → 25 % (bottom 29.4 °C). Low fan 1
+  with strong heat is the worst case. The fan learner must not explore low fan 1 while heat demand is high.
+- **Physics target:** with room air at ~10.7–11 g/m³ and the meat adding ~1 g/m³, 50 % needs an average of ~25.5–26 °C,
+  above the 25 °C cap. So 50 % is reachable only at the cap, and only if the box is mixed.
+- **Wi-Fi:** the RSSI is −88 to −94 dBm, with gaps of 6–31 min. OTA downloads block the ESPHome loop, so the firmware
+  now turns the heater off before an update. A Wi-Fi extender near the box would help.
