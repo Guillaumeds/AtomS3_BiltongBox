@@ -118,6 +118,7 @@ curl -s -X PATCH https://box.briefbudget.com/api/sessions/ID -H 'content-type: a
 | kt | 0.05–2 °C/%RH | 0.3 | algo 4: temperature target change per %RH of error (RH falls about 4 % per °C here) |
 | tit | 120–7200 s | 1800 | algo 4: integral time of the RH → temperature loop |
 | trate | 0.01–1 °C/min | 0.05 | algo 4: fastest the temperature target may move |
+| mix | 0–1 | 1 | relay 2 mixing fan in the chamber (fitted 7 Dec 10:15: on the floor, middle, on bolts, tilted ~5° toward the glass, speed set by hand to about half). The box turns it ON if the cloud is quiet for 3 min |
 
 **Cloud controller (algo ≥ 1).** Each reading (≈ 1/min) the Worker runs the chosen algorithm and sends
 `cu= cf1= cf2=` (heater %, fan 1 %, fan 2 %) on the plan line. The box follows it while it is less than 3 min old,

@@ -81,7 +81,8 @@ export const PARAMS = {
   f2x: [0, 100, 0],        // algo 4: force fan 2 to this % (0 = the learner chooses)
   inner: [0, 1, 0],        // algo 4: 0 the box's on/off thermostat holds the target; 1 cloud PI -> near-continuous duty (per/sw)
   kpu: [5, 100, 25],       // algo 4 inner 1: heater % per °C below the target
-  tiu: [60, 3600, 600],    // algo 4 inner 1: integral time, s
+  tiu: [60, 3600, 600],
+  mix: [0, 1, 1],          // relay 2 mixing fan inside the chamber: 1 on, 0 off (box turns it on if the cloud goes quiet)    // algo 4 inner 1: integral time, s
   dwell: [30, 240, 60],    // algo 4 fan learner: minutes each fan combination is held (first 20 min settle, not scored)
   fade: [0.9, 1, 0.98],    // algo 4 fan learner: old evidence weight kept per new scored window
 };
@@ -108,7 +109,8 @@ export function planLine(plan) {
       Object.entries(plan.params || {}).filter(([k]) => FW_PARAMS.includes(k))
         .map(([k, v]) => ` ${k}=${Number(v).toFixed(k === 'lo' || k === 'hi' ? 2 : 1)}`).join('') +
       (plan.cmd ? ` cu=${f(plan.cmd.u)} cf1=${f(plan.cmd.f1)} cf2=${f(plan.cmd.f2)}` +
-        (plan.cmd.t != null ? ` ct=${Number(plan.cmd.t).toFixed(2)}` : '') : '');
+        (plan.cmd.t != null ? ` ct=${Number(plan.cmd.t).toFixed(2)}` : '') : '') +
+      ` mx=${(plan.params?.mix ?? 1) >= 0.5 ? 1 : 0}`;
   return `plan=1 dry=1 t_min=${f(plan.t_min)} t_max=${f(plan.t_max)} h_min=${f(plan.h_min)} h_max=${f(plan.h_max)}`;
 }
 

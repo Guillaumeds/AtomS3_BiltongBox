@@ -90,7 +90,7 @@ test('cloud control: algo 0 sends nothing, algo 1-3 send a clamped command on th
     assert.ok(res.cmd.f2 >= 17 && res.cmd.f2 <= 100, `algo ${a} f2`);
     assert.ok(res.cmd.f1 >= 20, `algo ${a} f1`);
     const line = planLine({ ...p, cmd: res.cmd });
-    assert.match(line, / cu=\d+\.\d cf1=\d+\.\d cf2=\d+\.\d( ct=\d+\.\d\d)?$/);
+    assert.match(line, / cu=\d+\.\d cf1=\d+\.\d cf2=\d+\.\d( ct=\d+\.\d\d)? mx=1$/);
     assert.ok(!/ algo=| win=| tau=/.test(line), 'cloud-only params stay off the plan line');
   }
   // cap on the inside average (t_cap) and 30 °C on any one sensor
@@ -116,7 +116,7 @@ test('cloud control: cascade (algo 4) turns RH error into a temperature target, 
   const r = { ts: 0, h_front: 58, h_mid: 65, h_back: 70, t_front: 22, t_mid: 20, t_back: 19, t_out: 16, duty: 40 };
   let res = controlStep(null, r, plan);
   assert.ok(Math.abs(res.cmd.t - 20.33) < 0.06, `starts at the current average: ${res.cmd.t}`);   // bumpless
-  assert.match(planLine({ ...plan, cmd: res.cmd }), / ct=20\.3\d$/);
+  assert.match(planLine({ ...plan, cmd: res.cmd }),  / ct=20\.3\d mx=1$/);
   let st = res.state; const t0 = res.cmd.t;
   res = controlStep(st, { ...r, ts: 60 }, plan); st = res.state;
   assert.ok(res.cmd.t > t0 && res.cmd.t <= t0 + 0.051, `too humid: warmer, at most trate per min: ${t0} -> ${res.cmd.t}`);
@@ -198,4 +198,10 @@ test('cascade inner duty mode: no thermostat target, duty rises when below the t
   for (let i = 0; i < 5; i++) { res = controlStep(st, { ...r, ts: i * 60 }, plan); st = res.state; }
   assert.equal(res.cmd.t, undefined);
   assert.ok(res.cmd.u > 40 && res.cmd.u <= 95, `${res.cmd.u}`);
+});
+
+test('plan line carries the mixing fan switch (default on)', () => {
+  const base = { drying: true, mode: 'rh', h_target: 50, t_cap: 25, fan1_min: 20, fan2_min: 17, heat_max: 95 };
+  assert.match(planLine({ ...base, params: {} }), / mx=1$/);
+  assert.match(planLine({ ...base, params: { mix: 0 } }), / mx=0$/);
 });

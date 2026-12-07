@@ -439,6 +439,14 @@ globals:
     type: float
     restore_value: false
     initial_value: "-1"
+  - id: cmd_mx              # cloud command: relay 2 mixing fan (1 on, 0 off), < 0 = never sent (manual)
+    type: int
+    restore_value: false
+    initial_value: "-1"
+  - id: mx_at               # millis() of the last plan carrying mx=
+    type: uint32_t
+    restore_value: false
+    initial_value: "0"
   - id: p_hy   # cascade thermostat: heater ON below cmd_t, OFF at cmd_t + hy (°C)
     type: float
     restore_value: true
@@ -486,7 +494,7 @@ switch:
           id(relay_write_ok) = id(relay_unit).write_byte(0x11, id(relay_bits));
   - platform: template
     id: relay2
-    name: "Relay 2 (empty)"
+    name: "Relay 2 (mixing fan)"
     restore_mode: ALWAYS_OFF
     lambda: return id(relay_bits) & 0x02;
     turn_on_action:
@@ -1020,6 +1028,17 @@ interval:
           if (id(relay3_blink).state) { id(relay_bits) ^= 0x04; changed = true; }
           if (id(relay4_blink).state) { id(relay_bits) ^= 0x08; changed = true; }
           if (changed) id(relay_write_ok) = id(relay_unit).write_byte(0x11, id(relay_bits));
+  # Relay 2 = mixing fan in the chamber: the cloud plan's mx= switches it; if the cloud goes quiet for 3 min it
+  # fails safe to ON (mixing keeps the box even). Until a plan has carried mx= it stays manual.
+  - interval: 10s
+    then:
+      - lambda: |-
+          if (id(cmd_mx) < 0 || id(relay2_blink).state) return;
+          bool want = millis() - id(mx_at) > 180000UL ? true : id(cmd_mx) == 1;
+          if (want != (bool) (id(relay_bits) & 0x02)) {
+            ESP_LOGI("mix", "Mixing fan (relay 2) %s", want ? "on" : "off");
+            if (want) id(relay2).turn_on(); else id(relay2).turn_off();
+          }
   # Commands from the control page (queued by the HTTP task, applied here on the main loop).
   - interval: 250ms
     then:
@@ -1598,6 +1617,8 @@ script:
                           opt(" lo=", id(p_lo), 0.1f, 0.9f); opt(" hi=", id(p_hi), 0.2f, 1); opt(" step=", id(p_step), 1, 20);
                           opt(" l2=", id(p_l2), 5, 120); opt(" trial=", id(p_trial), 0, 1); opt(" ctl=", id(p_ctl), 0, 3);
                           // cloud command: " cu=<heater %> cf1=<fan 1 %> cf2=<fan 2 %>"; absent = local control
+                          { const char *qm = strstr(body.c_str(), " mx=");
+                            if (qm) { id(cmd_mx) = atoi(qm + 4) ? 1 : 0; id(mx_at) = millis(); } }
                           const char *cq = strstr(body.c_str(), " cu=");
                           if (cq) {
                             float cu = atof(cq + 4), c1 = -1, c2 = -1;
