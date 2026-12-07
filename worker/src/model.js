@@ -76,7 +76,8 @@ export const PARAMS = {
   kt: [0.05, 2, 0.1],      // algo 4: proportional trim on top of the physics target, °C per %RH (also the trim's integral gain)
   tit: [120, 7200, 1800],  // algo 4: integral time of the RH -> temperature loop, s
   trate: [0.01, 1, 0.05],  // algo 4: fastest the temperature target may move, °C per minute
-  tsoft: [20, 30, 28],     // algo 4: soft limit for the hottest single sensor, °C (the box cuts at 30)
+  tsoft: [20, 34, 28],     // algo 4: soft limit for the hottest single sensor, °C (the box cuts at tabs)
+  tabs: [25, 35, 30],      // hottest single sensor allowed, °C: owner's limit 30, raised only for owner-approved experiments
   f1x: [0, 100, 0],        // algo 4: force fan 1 to this % (0 = the learner chooses); for experiments
   f2x: [0, 100, 0],        // algo 4: force fan 2 to this % (0 = the learner chooses)
   inner: [0, 1, 0],        // algo 4: 0 the box's on/off thermostat holds the target; 1 cloud PI -> near-continuous duty (per/sw)
@@ -87,7 +88,7 @@ export const PARAMS = {
   fade: [0.9, 1, 0.98],    // algo 4 fan learner: old evidence weight kept per new scored window
 };
 // Params the firmware reads from the plan line (the rest are for the cloud controller only).
-export const FW_PARAMS = ['kc', 'ti', 'per', 'sw', 'lo', 'hi', 'step', 'l2', 'trial', 'ctl', 'hy'];
+export const FW_PARAMS = ['kc', 'ti', 'per', 'sw', 'lo', 'hi', 'step', 'l2', 'trial', 'ctl', 'hy', 'tabs'];
 export function cleanParams(o) {
   const out = {};
   for (const [k, v] of Object.entries(o || {})) {

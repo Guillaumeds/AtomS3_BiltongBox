@@ -41,7 +41,7 @@ function pi(st, r, plan, p, dt) {
   const e = h - target;
   const v = p.kc * e + (st.i ?? 0);
   let u = clamp(v, 0, hmax);
-  const hot = (tAvg(r) != null && tAvg(r) > plan.t_cap) || (tMax(r) != null && tMax(r) > T_ABS);
+  const hot = (tAvg(r) != null && tAvg(r) > plan.t_cap) || (tMax(r) != null && tMax(r) > (plan.params?.tabs ?? T_ABS));
   if (hot) u = 0;
   st.i = clamp((st.i ?? 0) + (p.kc * e * dt) / p.ti + ((u - v) * dt) / p.ti, -hmax, 2 * hmax);
   return { u, e, hot };

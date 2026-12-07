@@ -447,6 +447,10 @@ globals:
     type: uint32_t
     restore_value: false
     initial_value: "0"
+  - id: p_tabs   # hottest single sensor allowed, °C (owner's limit 30; raised only for owner-approved experiments)
+    type: float
+    restore_value: false
+    initial_value: "30"
   - id: p_hy   # cascade thermostat: heater ON below cmd_t, OFF at cmd_t + hy (°C)
     type: float
     restore_value: true
@@ -1386,7 +1390,8 @@ script:
               const float Kc = id(p_kc), Ti = id(p_ti), Tt = id(p_ti);  // defaults SIMC: k ~ -0.15 %RH/W, tau ~ 5 min
               float v = Kc * e + id(pi_i);
               u = std::min(std::max(v, 0.0f), hmaxd);
-              if (t > id(t_cap_v) || tmx > T_ABS) { u = 0; code = 3; }   // owner (6 Dec): inside AVERAGE <= t_cap (25 °C), no sensor above 30 °C
+              float tabs = (id(cmd_at) != 0 && millis() - id(cmd_at) < 180000UL) ? id(p_tabs) : 30.0f;   // a raised limit only holds while the cloud is fresh
+              if (t > id(t_cap_v) || tmx > tabs) { u = 0; code = 3; }   // owner: inside AVERAGE <= t_cap; no sensor above tabs (30 °C, plan key tabs=)
               id(pi_i) += Kc * e * dt / Ti + (u - v) * dt / Tt;  // back-calculation anti-windup
             }
             // cloud command (algorithm running on box.briefbudget.com): replaces the local loops while fresh.
@@ -1613,7 +1618,7 @@ script:
                             float v = atof(q + strlen(key));
                             if (v >= lo && v <= hi) g(dst, v);
                           };
-                          opt(" kc=", id(p_kc), 0.5f, 40); opt(" ti=", id(p_ti), 60, 3600); opt(" per=", id(p_per), 30, 1800); opt(" sw=", id(p_sw), 5, 60); opt(" hy=", id(p_hy), 0.05f, 2);
+                          opt(" kc=", id(p_kc), 0.5f, 40); opt(" ti=", id(p_ti), 60, 3600); opt(" per=", id(p_per), 30, 1800); opt(" sw=", id(p_sw), 5, 60); opt(" hy=", id(p_hy), 0.05f, 2); id(p_tabs) = 30; opt(" tabs=", id(p_tabs), 25, 35);
                           opt(" lo=", id(p_lo), 0.1f, 0.9f); opt(" hi=", id(p_hi), 0.2f, 1); opt(" step=", id(p_step), 1, 20);
                           opt(" l2=", id(p_l2), 5, 120); opt(" trial=", id(p_trial), 0, 1); opt(" ctl=", id(p_ctl), 0, 3);
                           // cloud command: " cu=<heater %> cf1=<fan 1 %> cf2=<fan 2 %>"; absent = local control
