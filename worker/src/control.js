@@ -241,7 +241,9 @@ export function controlStep(state, r, plan, brainIn = null) {
     f1: Math.round(clamp(out.f1, plan.fan1_min, 100)),
     f2: Math.round(clamp(out.f2, plan.fan2_min, 100)),
   };
-  if (out.t != null && Number.isFinite(out.t)) cmd.t = Math.round(clamp(out.t, 5, plan.t_cap) * 100) / 100;
+  // heat_max at its floor (10 %) means 'heater off' (e.g. before a firmware publish): no thermostat target then, so the
+  // box's duty path (clamped to heat_max, below the 15 s minimum piece) keeps the heater off
+  if (out.t != null && Number.isFinite(out.t) && plan.heat_max > 10) cmd.t = Math.round(clamp(out.t, 5, plan.t_cap) * 100) / 100;
   st.cmd = cmd;
   st.brainView = Object.fromEntries(Object.entries(brain.arms).map(([k, a]) => [k, { n: Math.round(a.n * 10) / 10, mean: Math.round(armMean(a) * 10) / 10 }]));
   return { cmd, state: st, brain };

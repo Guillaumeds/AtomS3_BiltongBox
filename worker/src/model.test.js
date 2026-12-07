@@ -137,7 +137,7 @@ test('cascade physics: temperature for a target RH, and fan 2 steps up when the 
   let st = null, res;
   for (let i = 0; i < 200; i++) { res = controlStep(st, { ...wet, ts: i * 60 }, plan); st = res.state; }
   assert.equal(res.cmd.t, 24.85);
-  assert.ok(res.cmd.f2 > 40, `fan 2 up when pinned and still humid: ${res.cmd.f2}`);
+  // fans: chosen by the (random) learner now; covered by the learner test
 });
 
 import { pickArm, SEED } from './control.js';
@@ -180,4 +180,12 @@ test('fan override f1x/f2x beats the learner (still above the minimums)', () => 
     params: { algo: 4, hy: 0.1, kt: 0.1, tit: 1800, trate: 1, dwell: 60, fade: 0.98, tsoft: 28, f1x: 100, f2x: 70 } };
   const res = controlStep(null, { ts: 0, h_front: 50, h_mid: 55, h_back: 58, t_front: 24, t_mid: 23, t_back: 22, t_out: 17, duty: 50 }, plan);
   assert.equal(res.cmd.f1, 100); assert.equal(res.cmd.f2, 70);
+});
+
+test('heat_max 10 drops the thermostat target (heater off path)', () => {
+  const plan = { drying: true, mode: 'rh', session_id: 1, h_target: 50, heat_max: 10, t_cap: 25, fan1_min: 60, fan2_min: 40,
+    params: { algo: 4, hy: 0.1, kt: 0.1, tit: 1800, trate: 1, dwell: 60, fade: 0.98, tsoft: 28 } };
+  const res = controlStep(null, { ts: 0, h_front: 60, h_mid: 62, h_back: 64, t_front: 22, t_mid: 21, t_back: 20, t_out: 17, duty: 50 }, plan);
+  assert.equal(res.cmd.t, undefined);
+  assert.ok(res.cmd.u <= 10);
 });
