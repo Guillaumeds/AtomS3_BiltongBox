@@ -165,3 +165,12 @@ test('fan learner: tries arms, scores them, remembers across sessions, respects 
   for (let i = 0; i < 50; i++) { const a = pickArm(res2.brain, { fan1_min: 80, fan2_min: 70 }); assert.ok(a.f1 >= 80 && a.f2 >= 70); }
   assert.ok(Object.keys(SEED).length > 0);
 });
+
+test('cascade keeps the hottest sensor near tsoft', () => {
+  const plan = { drying: true, mode: 'rh', session_id: 1, h_target: 50, heat_max: 95, t_cap: 25, fan1_min: 100, fan2_min: 70,
+    params: { algo: 4, hy: 0.1, kt: 0.1, tit: 1800, trate: 1, dwell: 60, fade: 0.98, tsoft: 28 } };
+  const r = { h_front: 50, h_mid: 58, h_back: 62, t_front: 29, t_mid: 23, t_back: 20, t_out: 16, h_out: 78, duty: 90 };
+  let st = null, res;
+  for (let i = 0; i < 10; i++) { res = controlStep(st, { ...r, ts: i * 60 }, plan); st = res.state; }
+  assert.ok(res.cmd.t <= 24 - 1 + 0.01, `target lowered by the 1 °C excess: ${res.cmd.t}`);
+});

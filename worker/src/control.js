@@ -106,7 +106,13 @@ const ahIn = (r) => {
 //     the cap and the box is still too humid, the learner may not pick a combination with less air.
 function cascade(st, r, plan, p, dt) {
   const h = rhAvg(r), t = tAvg(r), target = r.h_target ?? plan.h_target, ah = ahIn(r);
-  const hi = plan.t_cap - (p.hy ?? 0.1) - 0.05, lo = Math.min(hi, r.t_out ?? 10);
+  // ceiling: the average under t_cap, and the hottest sensor kept near tsoft (below the 30 °C cut): the target is
+  // lowered by however far the hottest sensor is above tsoft (bottom layer over the heated floor runs hottest)
+  const tm = tMax(r);
+  let hi = plan.t_cap - (p.hy ?? 0.1) - 0.05;
+  if (t != null && tm != null) hi = Math.min(hi, t + ((p.tsoft ?? 28) - tm));
+  const lo = Math.min(hi, r.t_out ?? 10);
+  hi = Math.max(hi, lo);
   if (st.tsp == null) st.tsp = clamp(t ?? lo, lo, hi);    // start from where the box is (bumpless)
   st.trim = st.trim ?? 0;
   st.f2 = clamp(st.f2 ?? plan.fan2_min, plan.fan2_min, 100);
