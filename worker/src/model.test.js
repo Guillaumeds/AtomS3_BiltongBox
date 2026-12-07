@@ -90,7 +90,7 @@ test('cloud control: algo 0 sends nothing, algo 1-3 send a clamped command on th
     assert.ok(res.cmd.f2 >= 17 && res.cmd.f2 <= 100, `algo ${a} f2`);
     assert.ok(res.cmd.f1 >= 20, `algo ${a} f1`);
     const line = planLine({ ...p, cmd: res.cmd });
-    assert.match(line, / cu=\d+\.\d cf1=\d+\.\d cf2=\d+\.\d$/);
+    assert.match(line, / cu=\d+\.\d cf1=\d+\.\d cf2=\d+\.\d( ct=\d+\.\d\d)?$/);
     assert.ok(!/ algo=| win=| tau=/.test(line), 'cloud-only params stay off the plan line');
   }
   // cap on the inside average (t_cap) and 30 °C on any one sensor
@@ -108,4 +108,21 @@ test('cloud control: hill-climb turns round when the spread gets worse', () => {
   run(5, 10); const f2b = st.f2;             // better: keep going down
   run(9, 10); const f2c = st.f2;             // worse: turn round
   assert.ok(f2b < f2a && f2c > f2b, `${f2a} ${f2b} ${f2c}`);
+});
+
+test('cloud control: cascade (algo 4) turns RH error into a temperature target, rate-limited and capped', () => {
+  const plan = { drying: true, mode: 'rh', session_id: 1, h_target: 50, heat_max: 95, t_cap: 25, fan1_min: 20, fan2_min: 17,
+    params: { kc: 6, ti: 300, algo: 4, hy: 0.1, kt: 0.3, tit: 1800, trate: 0.05 } };
+  const r = { ts: 0, h_front: 58, h_mid: 65, h_back: 70, t_front: 22, t_mid: 20, t_back: 19, t_out: 16, duty: 40 };
+  let res = controlStep(null, r, plan);
+  assert.ok(Math.abs(res.cmd.t - 20.33) < 0.06, `starts at the current average: ${res.cmd.t}`);   // bumpless
+  assert.match(planLine({ ...plan, cmd: res.cmd }), / ct=20\.3\d$/);
+  let st = res.state;
+  res = controlStep(st, { ...r, ts: 60 }, plan); st = res.state;
+  assert.ok(res.cmd.t > 20.33 && res.cmd.t <= 20.33 + 0.06, `too humid: warmer, at most trate per min: ${res.cmd.t}`);
+  for (let i = 2; i < 600; i++) { res = controlStep(st, { ...r, ts: i * 60 }, plan); st = res.state; }
+  assert.ok(Math.abs(res.cmd.t - 24.85) < 0.01, `never above t_cap - hy - 0.05: ${res.cmd.t}`);
+  for (let i = 600; i < 1400; i++) { res = controlStep(st, { ...r, ts: i * 60, h_front: 40, h_mid: 44, h_back: 46 }, plan); st = res.state; }
+  assert.ok(res.cmd.t < 20, `too dry: cooler: ${res.cmd.t}`);
+  assert.ok(res.cmd.t >= 16, 'not below the room');
 });

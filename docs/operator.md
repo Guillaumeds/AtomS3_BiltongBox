@@ -93,10 +93,14 @@ curl -s -X PATCH https://box.briefbudget.com/api/sessions/ID -H 'content-type: a
 | l2 | 5–120 min | 15 | fan loop interval |
 | trial | 0/1 | 1 | fan 1 at 100 % for 90 min every 6 h |
 | ctl | 0–3 | 0 | RH held: 0 average, 1 wettest sensor, 2 driest, 3 middle |
-| algo | 0–3 | 0 | **who controls:** 0 the firmware's loops; 1–3 a cloud controller (`worker/src/control.js`): 1 `pi` (the firmware's loops run in the cloud), 2 `even` (heater PI + fan 2 hill-climbs on the RH spread), 3 `steady` (as 2, heater duty smoothed) |
+| algo | 0–4 | 0 | **who controls:** 0 the firmware's loops; 1–4 a cloud controller (`worker/src/control.js`): 1 `pi` (the firmware's loops run in the cloud), 2 `even` (heater PI + fan 2 hill-climbs on the RH spread), 3 `steady` (as 2, heater duty smoothed), 4 `cascade` (RH sets a temperature target `ct`; the box holds the inside average on it with an on/off thermostat, ON below `ct`, OFF at `ct + hy`, checked every 5 s; fans at their minimums; needs firmware ≥ 2026.12.07.106) |
 | win | 10–180 min | 30 | algo 2/3: hill-climb window (fan 2 held, mean spread compared with the last window) |
 | step2 | 2–20 % | 10 | algo 2/3: fan 2 step per window |
 | tau | 1–60 min | 10 | algo 3: heater duty smoothing time constant |
+| hy | 0.05–2 °C | 0.1 | algo 4: thermostat band on the box (owner's proven setting: 0.1 °C) |
+| kt | 0.05–2 °C/%RH | 0.3 | algo 4: temperature target change per %RH of error (RH falls about 4 % per °C here) |
+| tit | 120–7200 s | 1800 | algo 4: integral time of the RH → temperature loop |
+| trate | 0.01–1 °C/min | 0.05 | algo 4: fastest the temperature target may move |
 
 **Cloud controller (algo ≥ 1).** Each reading (≈ 1/min) the Worker runs the chosen algorithm and sends
 `cu= cf1= cf2=` (heater %, fan 1 %, fan 2 %) on the plan line. The box follows it while it is less than 3 min old,

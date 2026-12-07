@@ -7,6 +7,8 @@
 //   algo 1  pi:    the firmware's loops, run in the cloud (baseline, proves the path)
 //   algo 2  even:  heater PI holds the average RH; fan 2 hill-climbs on the RH spread between the sensors
 //   algo 3  steady: like `even`, but the heater duty is smoothed (slow changes, long steady heat: the evenest state seen)
+//   algo 4  cascade: PI on the average RH sets a TEMPERATURE target (ct); the box holds the inside average on it with
+//           an on/off thermostat (ON below ct, OFF at ct + hy, checked every 5 s). Owner's proven way: tight temperature.
 
 const INSIDE = ['front', 'mid', 'back'];
 const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
@@ -76,6 +78,29 @@ function climbFan2(st, r, plan, p) {
   return st.f2;
 }
 
+// Outer loop of the cascade: RH error -> temperature target. Starts from the current average (bumpless), moves at
+// most trate °C per minute, stays between the room temperature and t_cap - hy (so the average never passes t_cap).
+function cascade(st, r, plan, p, dt) {
+  const h = rhAvg(r), t = tAvg(r), target = r.h_target ?? plan.h_target;
+  const hi = plan.t_cap - (p.hy ?? 0.1) - 0.05, lo = Math.min(hi, r.t_out ?? 10);
+  if (st.tsp == null) st.tsp = clamp(t ?? lo, lo, hi);
+  if (h == null) return st.tsp;
+  const e = h - target;                                   // > 0: too humid -> warmer
+  if (st.ti == null) st.ti = st.tsp - p.kt * e;            // bumpless start
+  const want = p.kt * e + st.ti;
+  const next = clamp(want, lo, hi);
+  // integrate only while not pushing further into a limit (conditional anti-windup)
+  if (!((want > hi && e > 0) || (want < lo && e < 0))) st.ti += (p.kt * e * dt) / p.tit;
+  const maxStep = p.trate * dt / 60;
+  st.tsp = clamp(st.tsp + clamp(next - st.tsp, -maxStep, maxStep), lo, hi);
+  if (!st.histAt || r.ts - st.histAt >= 600) {
+    st.histAt = r.ts;
+    st.history = [...(st.history || []).slice(-23), { ts: r.ts, tsp: Math.round(st.tsp * 100) / 100,
+      t: t == null ? null : Math.round(t * 100) / 100, h: Math.round(h * 10) / 10, spread: rhSpread(r) }];
+  }
+  return st.tsp;
+}
+
 export const ALGOS = {
   1: { name: 'pi', step(st, r, plan, p, dt) {
     const { u, e, hot } = pi(st, r, plan, p, dt);
@@ -103,6 +128,11 @@ export const ALGOS = {
     st.us = hot ? 0 : (st.us ?? u) + a * (u - (st.us ?? u));
     return { u: st.us, f1: plan.fan1_min, f2: climbFan2(st, r, plan, p) };
   } },
+  4: { name: 'cascade', step(st, r, plan, p, dt) {
+    const t = cascade(st, r, plan, p, dt);
+    // u is only the fallback hand-back for the box's own PI if the cloud goes quiet
+    return { u: r.duty ?? 0, t, f1: plan.fan1_min, f2: plan.fan2_min };
+  } },
 };
 
 // One control step. `state` is what the previous step returned (or null). Returns { cmd, state } or null (algo 0).
@@ -120,6 +150,7 @@ export function controlStep(state, r, plan) {
     f1: Math.round(clamp(out.f1, plan.fan1_min, 100)),
     f2: Math.round(clamp(out.f2, plan.fan2_min, 100)),
   };
+  if (out.t != null && Number.isFinite(out.t)) cmd.t = Math.round(clamp(out.t, 5, plan.t_cap) * 100) / 100;
   st.cmd = cmd;
   return { cmd, state: st };
 }

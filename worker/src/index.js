@@ -104,7 +104,7 @@ async function advanceStatuses(db, t) {
 // ---------- readings ----------
 const READING_KEYS = ['t_front', 'h_front', 't_mid', 'h_mid', 't_back', 'h_back', 't_out', 'h_out', 't_avg', 'h_avg',
   'fan1', 'fan2', 'rpm1', 'rpm2', 'heater', 'humid', 'drying', 'manual', 't_min', 't_max', 'h_min', 'h_max', 'rssi', 'uptime_s',
-  'rh_mode', 'h_target', 'duty', 'relays', 'f2_set', 'f1_trial', 'ctrl', 'h_ctl', 'cloud'];
+  'rh_mode', 'h_target', 'duty', 'relays', 'f2_set', 'f1_trial', 'ctrl', 'h_ctl', 'cloud', 't_set'];
 const RANGES = { t: [-40, 90], h: [0, 100], fan: [0, 100], rpm: [0, 20000], flag: [0, 1], rssi: [-120, 0], uptime_s: [0, 1e10],
   duty: [0, 100], relays: [0, 1e9], f2_set: [0, 100], ctrl: [0, 9] };
 const rangeOf = (k) => (RANGES[k] ? RANGES[k] : k.startsWith('t_') ? RANGES.t : k.startsWith('h_') ? RANGES.h : k.startsWith('fan') ? RANGES.fan

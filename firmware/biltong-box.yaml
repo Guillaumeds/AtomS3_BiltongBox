@@ -435,6 +435,18 @@ globals:
     type: float
     restore_value: false
     initial_value: "-1"
+  - id: cmd_t               # cloud command: inside average temperature to hold, °C (cascade thermostat), < 0 = none
+    type: float
+    restore_value: false
+    initial_value: "-1"
+  - id: p_hy   # cascade thermostat: heater ON below cmd_t, OFF at cmd_t + hy (°C)
+    type: float
+    restore_value: true
+    initial_value: "0.1"
+  - id: duty_ema            # heater on-fraction, smoothed (~5 min), % (reported as duty in thermostat mode)
+    type: float
+    restore_value: false
+    initial_value: "0"
   - id: cmd_at              # millis() of the last cloud command; older than 3 min = local control takes over
     type: uint32_t
     restore_value: false
@@ -1372,6 +1384,18 @@ script:
             if (on_ms < MIN_SW) on_ms = 0;
             if (on_ms > P - MIN_SW) on_ms = P;
             bool want_h = (nowms - id(tp_start)) < on_ms && code != 3 && code != 4;
+            // cascade thermostat (cloud sends ct=): the cloud turns RH into a temperature target, the box holds the
+            // inside average on it with on/off switching (ON below ct, OFF at ct + hy). Caps and lockout still apply.
+            bool thermo = cloud && id(cmd_t) > 0 && !std::isnan(t);
+            if (thermo) {
+              bool on_now = id(relay_bits) & 0x01;
+              float ct = std::min(id(cmd_t), id(t_cap_v));
+              want_h = code != 3 && code != 4 && (t < ct || (on_now && t < ct + id(p_hy)));
+              if (hmaxd < 0.5f) want_h = false;
+            }
+            { float a = std::min(1.0f, std::max(0.0f, dt / 300.0f));
+              id(duty_ema) += a * (((id(relay_bits) & 0x01) ? 100.0f : 0.0f) - id(duty_ema)); }
+            if (thermo) { id(tp_duty) = id(duty_ema); u = id(duty_ema); }
             // loop 2
             if (dt > 0.5f) { id(l2_sum) += u; id(l2_n)++; }
             if (cloud) { id(l2_sum) = 0; id(l2_n) = 0; id(l2_at) = nowms;
@@ -1407,7 +1431,7 @@ script:
             static const char *CODES[] = {"", "humid outside air: heater at its limit", "dry outside air: below target with heater off",
                                           "max temperature reached: heater off", "no inside reading: heater off"};
             char b[160];
-            snprintf(b, sizeof b, "Humidity control%s: target %.1f %%, heater %.0f %%, fan 2 %d %%%s%s%s%s", cloud ? " (cloud)" : "", hr, id(tp_duty), sp2,
+            snprintf(b, sizeof b, "Humidity control%s: target %.1f %%, heater %.0f %%, fan 2 %d %%%s%s%s%s", thermo ? " (cloud, thermostat)" : cloud ? " (cloud)" : "", hr, id(tp_duty), sp2,
                      id(f1_trial_on) ? ", fan 1 trial" : "", code ? " · " : "", CODES[code],
                      (want_h || heat) && !id(relay_seen) ? " · relay unit not answering" : "");
             std::string msg = b;
@@ -1527,7 +1551,8 @@ script:
                     root["cloud"] = (id(cmd_at) != 0 && millis() - id(cmd_at) < 180000UL && id(cmd_u) >= 0) ? 1 : 0;
                     char pb[120]; snprintf(pb, sizeof pb, "kc=%.1f ti=%.0f per=%.0f sw=%.0f lo=%.2f hi=%.2f step=%.0f l2=%.0f trial=%.0f ctl=%.0f",
                       id(p_kc), id(p_ti), id(p_per), id(p_sw), id(p_lo), id(p_hi), id(p_step), id(p_l2), id(p_trial), id(p_ctl));
-                    root["params"] = pb; }
+                    root["params"] = pb;
+                    if (id(cmd_at) != 0 && millis() - id(cmd_at) < 180000UL && id(cmd_t) > 0) root["t_set"] = id(cmd_t); }
                   root["humid"] = id(humid) ? 1 : 0;
                   root["drying"] = id(drying).state ? 1 : 0;
                   root["manual"] = id(manual) ? 1 : 0;
@@ -1569,7 +1594,7 @@ script:
                             float v = atof(q + strlen(key));
                             if (v >= lo && v <= hi) g(dst, v);
                           };
-                          opt(" kc=", id(p_kc), 0.5f, 40); opt(" ti=", id(p_ti), 60, 3600); opt(" per=", id(p_per), 30, 1800); opt(" sw=", id(p_sw), 5, 60);
+                          opt(" kc=", id(p_kc), 0.5f, 40); opt(" ti=", id(p_ti), 60, 3600); opt(" per=", id(p_per), 30, 1800); opt(" sw=", id(p_sw), 5, 60); opt(" hy=", id(p_hy), 0.05f, 2);
                           opt(" lo=", id(p_lo), 0.1f, 0.9f); opt(" hi=", id(p_hi), 0.2f, 1); opt(" step=", id(p_step), 1, 20);
                           opt(" l2=", id(p_l2), 5, 120); opt(" trial=", id(p_trial), 0, 1); opt(" ctl=", id(p_ctl), 0, 3);
                           // cloud command: " cu=<heater %> cf1=<fan 1 %> cf2=<fan 2 %>"; absent = local control
@@ -1579,8 +1604,11 @@ script:
                             const char *q1 = strstr(body.c_str(), " cf1="), *q2 = strstr(body.c_str(), " cf2=");
                             if (q1) c1 = atof(q1 + 5);
                             if (q2) c2 = atof(q2 + 5);
-                            if (cu >= 0 && cu <= 100) { id(cmd_u) = cu; id(cmd_f1) = c1; id(cmd_f2) = c2; id(cmd_at) = millis(); }
-                          } else { id(cmd_at) = 0; id(cmd_u) = -1; }
+                            const char *qt = strstr(body.c_str(), " ct=");
+                            float ctv = qt ? atof(qt + 4) : -1;
+                            if (!(ctv >= 5 && ctv <= 30)) ctv = -1;
+                            if (cu >= 0 && cu <= 100) { id(cmd_u) = cu; id(cmd_f1) = c1; id(cmd_f2) = c2; id(cmd_t) = ctv; id(cmd_at) = millis(); }
+                          } else { id(cmd_at) = 0; id(cmd_u) = -1; id(cmd_t) = -1; }
                           id(rh_mode) = true;
                           if (!id(drying).state) { ESP_LOGI("cloud", "Session running: Drying on (humidity control)"); id(drying).turn_on(); }
                           return;
