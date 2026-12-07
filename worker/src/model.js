@@ -73,7 +73,7 @@ export const PARAMS = {
   step2: [2, 20, 10],      // cloud hill-climb fan 2 step, % (algo 2, 3)
   tau: [1, 60, 10],        // algo 3: heater duty smoothing, min
   hy: [0.05, 2, 0.1],      // algo 4 thermostat (on the box): heater ON below the target, OFF at target + hy, °C
-  kt: [0.05, 2, 0.3],      // algo 4: temperature target change per %RH of error, °C
+  kt: [0.05, 2, 0.1],      // algo 4: proportional trim on top of the physics target, °C per %RH (also the trim's integral gain)
   tit: [120, 7200, 1800],  // algo 4: integral time of the RH -> temperature loop, s
   trate: [0.01, 1, 0.05],  // algo 4: fastest the temperature target may move, °C per minute
 };

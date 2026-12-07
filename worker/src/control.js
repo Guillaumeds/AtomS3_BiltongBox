@@ -7,8 +7,11 @@
 //   algo 1  pi:    the firmware's loops, run in the cloud (baseline, proves the path)
 //   algo 2  even:  heater PI holds the average RH; fan 2 hill-climbs on the RH spread between the sensors
 //   algo 3  steady: like `even`, but the heater duty is smoothed (slow changes, long steady heat: the evenest state seen)
-//   algo 4  cascade: PI on the average RH sets a TEMPERATURE target (ct); the box holds the inside average on it with
-//           an on/off thermostat (ON below ct, OFF at ct + hy, checked every 5 s). Owner's proven way: tight temperature.
+//   algo 4  cascade: the cloud works out a TEMPERATURE target (ct) from physics (inside water content -> temperature
+//           for the target RH) plus a learned trim; the box holds the inside average on it with an on/off thermostat
+//           (ON below ct, OFF at ct + hy, every 5 s). Fan 2 is the second lever when the target is pinned at the cap.
+
+import { absHum } from './model.js';
 
 const INSIDE = ['front', 'mid', 'back'];
 const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
@@ -78,25 +81,57 @@ function climbFan2(st, r, plan, p) {
   return st.f2;
 }
 
-// Outer loop of the cascade: RH error -> temperature target. Starts from the current average (bumpless), moves at
-// most trate °C per minute, stays between the room temperature and t_cap - hy (so the average never passes t_cap).
+// Temperature at which air holding `ah` g/m³ of water has relative humidity `rh` % (inverse of absHum, by bisection).
+export function tempForRh(ah, rh) {
+  if (ah == null || rh == null || rh <= 0) return null;
+  let lo = -10, hi = 60;
+  for (let i = 0; i < 40; i++) { const m = (lo + hi) / 2; if (absHum(m, rh) > ah) hi = m; else lo = m; }
+  return (lo + hi) / 2;
+}
+const ahIn = (r) => {
+  const a = INSIDE.map((k) => absHum(r[`t_${k}`], r[`h_${k}`])).filter((v) => v != null && Number.isFinite(v));
+  return a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
+};
+
+// The brain of the cascade: which inside temperature gives the target RH?
+//  1. Physics (feedforward): the water in the inside air (from the sensors: the room's water plus what the meat gives
+//     off, already net of the fans' air exchange) sets the temperature where the air sits at the target RH. When the room
+//     gets damper, the meat wetter or the fans change, this moves at once, before the RH error builds up.
+//  2. Trim (feedback): what physics misses (sensor offsets, the average of three RHs is not the RH of the average
+//     temperature, the box warming the water up as the meat dries faster) is learned slowly by integrating the RH error.
+//     It is kept in the state, so it carries over; the checks write it into the diary as the box's learned offset.
+//  3. Limits: never below the room (the heater can't cool), never above t_cap - hy - 0.05 (the average stays under the
+//     cap), moving at most trate °C per minute (no jumps, steady heat).
+//  4. Second lever, fans: when the target is pinned at the cap and the box is still too humid, the only way to lower
+//     the water in the air is more room air: fan 2 steps up (every 10 min). When there is heat to spare (target 1 °C
+//     under the cap and on target), fan 2 steps back down toward its minimum (less room air, less heat needed).
 function cascade(st, r, plan, p, dt) {
-  const h = rhAvg(r), t = tAvg(r), target = r.h_target ?? plan.h_target;
+  const h = rhAvg(r), t = tAvg(r), target = r.h_target ?? plan.h_target, ah = ahIn(r);
   const hi = plan.t_cap - (p.hy ?? 0.1) - 0.05, lo = Math.min(hi, r.t_out ?? 10);
-  if (st.tsp == null) st.tsp = clamp(t ?? lo, lo, hi);
-  if (h == null) return st.tsp;
+  if (st.tsp == null) st.tsp = clamp(t ?? lo, lo, hi);    // start from where the box is (bumpless)
+  st.trim = st.trim ?? 0;
+  st.f2 = clamp(st.f2 ?? plan.fan2_min, plan.fan2_min, 100);
+  if (h == null || ah == null) return st.tsp;
   const e = h - target;                                   // > 0: too humid -> warmer
-  if (st.ti == null) st.ti = st.tsp - p.kt * e;            // bumpless start
-  const want = p.kt * e + st.ti;
-  const next = clamp(want, lo, hi);
-  // integrate only while not pushing further into a limit (conditional anti-windup)
-  if (!((want > hi && e > 0) || (want < lo && e < 0))) st.ti += (p.kt * e * dt) / p.tit;
+  const tff = tempForRh(ah, target);
+  const want = tff + st.trim + p.kt * e;
+  const pinnedHi = want > hi, pinnedLo = want < lo;
+  if (!((pinnedHi && e > 0) || (pinnedLo && e < 0)) && !disturbed(st, r))
+    st.trim = clamp(st.trim + (p.kt * e * dt) / p.tit, -5, 5);
   const maxStep = p.trate * dt / 60;
-  st.tsp = clamp(st.tsp + clamp(next - st.tsp, -maxStep, maxStep), lo, hi);
+  st.tsp = clamp(st.tsp + clamp(clamp(want, lo, hi) - st.tsp, -maxStep, maxStep), lo, hi);
+  // fans
+  st.fanAt = st.fanAt ?? r.ts;
+  if (r.ts - st.fanAt >= 600) {
+    st.fanAt = r.ts;
+    if (st.tsp >= hi - 0.05 && e > 2) st.f2 = clamp(st.f2 + p.step2, plan.fan2_min, 100);
+    else if (st.tsp < hi - 1 && Math.abs(e) < 2) st.f2 = clamp(st.f2 - p.step2, plan.fan2_min, 100);
+  }
   if (!st.histAt || r.ts - st.histAt >= 600) {
     st.histAt = r.ts;
-    st.history = [...(st.history || []).slice(-23), { ts: r.ts, tsp: Math.round(st.tsp * 100) / 100,
-      t: t == null ? null : Math.round(t * 100) / 100, h: Math.round(h * 10) / 10, spread: rhSpread(r) }];
+    const r2 = (x, n = 100) => (x == null ? null : Math.round(x * n) / n);
+    st.history = [...(st.history || []).slice(-23), { ts: r.ts, tsp: r2(st.tsp), tff: r2(tff), trim: r2(st.trim),
+      t: r2(t), h: r2(h, 10), ah: r2(ah), ah_out: r2(absHum(r.t_out, r.h_out)), f2: st.f2, spread: r2(rhSpread(r), 10) }];
   }
   return st.tsp;
 }
@@ -131,7 +166,7 @@ export const ALGOS = {
   4: { name: 'cascade', step(st, r, plan, p, dt) {
     const t = cascade(st, r, plan, p, dt);
     // u is only the fallback hand-back for the box's own PI if the cloud goes quiet
-    return { u: r.duty ?? 0, t, f1: plan.fan1_min, f2: plan.fan2_min };
+    return { u: r.duty ?? 0, t, f1: plan.fan1_min, f2: st.f2 };
   } },
 };
 

@@ -112,17 +112,30 @@ test('cloud control: hill-climb turns round when the spread gets worse', () => {
 
 test('cloud control: cascade (algo 4) turns RH error into a temperature target, rate-limited and capped', () => {
   const plan = { drying: true, mode: 'rh', session_id: 1, h_target: 50, heat_max: 95, t_cap: 25, fan1_min: 20, fan2_min: 17,
-    params: { kc: 6, ti: 300, algo: 4, hy: 0.1, kt: 0.3, tit: 1800, trate: 0.05 } };
+    params: { kc: 6, ti: 300, algo: 4, hy: 0.1, kt: 0.1, tit: 1800, trate: 0.05, step2: 10 } };
   const r = { ts: 0, h_front: 58, h_mid: 65, h_back: 70, t_front: 22, t_mid: 20, t_back: 19, t_out: 16, duty: 40 };
   let res = controlStep(null, r, plan);
   assert.ok(Math.abs(res.cmd.t - 20.33) < 0.06, `starts at the current average: ${res.cmd.t}`);   // bumpless
   assert.match(planLine({ ...plan, cmd: res.cmd }), / ct=20\.3\d$/);
-  let st = res.state;
+  let st = res.state; const t0 = res.cmd.t;
   res = controlStep(st, { ...r, ts: 60 }, plan); st = res.state;
-  assert.ok(res.cmd.t > 20.33 && res.cmd.t <= 20.33 + 0.06, `too humid: warmer, at most trate per min: ${res.cmd.t}`);
+  assert.ok(res.cmd.t > t0 && res.cmd.t <= t0 + 0.051, `too humid: warmer, at most trate per min: ${t0} -> ${res.cmd.t}`);
   for (let i = 2; i < 600; i++) { res = controlStep(st, { ...r, ts: i * 60 }, plan); st = res.state; }
   assert.ok(Math.abs(res.cmd.t - 24.85) < 0.01, `never above t_cap - hy - 0.05: ${res.cmd.t}`);
   for (let i = 600; i < 1400; i++) { res = controlStep(st, { ...r, ts: i * 60, h_front: 40, h_mid: 44, h_back: 46 }, plan); st = res.state; }
   assert.ok(res.cmd.t < 20, `too dry: cooler: ${res.cmd.t}`);
   assert.ok(res.cmd.t >= 16, 'not below the room');
+});
+import { tempForRh } from './control.js';
+test('cascade physics: temperature for a target RH, and fan 2 steps up when the target is pinned at the cap', () => {
+  const ah = absHum(20, 64);
+  assert.ok(Math.abs(absHum(tempForRh(ah, 50), 50) - ah) < 1e-3);
+  assert.ok(tempForRh(ah, 50) > 23 && tempForRh(ah, 50) < 25, `${tempForRh(ah, 50)}`);   // ~3.8 °C warmer for 64 -> 50 %
+  const plan = { drying: true, mode: 'rh', session_id: 1, h_target: 50, heat_max: 95, t_cap: 25, fan1_min: 20, fan2_min: 40,
+    params: { algo: 4, hy: 0.1, kt: 0.1, tit: 1800, trate: 0.05, step2: 10 } };
+  const wet = { h_front: 62, h_mid: 66, h_back: 70, t_front: 24, t_mid: 22, t_back: 21, t_out: 16, h_out: 78, duty: 60 };
+  let st = null, res;
+  for (let i = 0; i < 200; i++) { res = controlStep(st, { ...wet, ts: i * 60 }, plan); st = res.state; }
+  assert.equal(res.cmd.t, 24.85);
+  assert.ok(res.cmd.f2 > 40, `fan 2 up when pinned and still humid: ${res.cmd.f2}`);
 });
