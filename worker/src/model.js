@@ -77,6 +77,8 @@ export const PARAMS = {
   tit: [120, 7200, 1800],  // algo 4: integral time of the RH -> temperature loop, s
   trate: [0.01, 1, 0.05],  // algo 4: fastest the temperature target may move, °C per minute
   tsoft: [20, 30, 28],     // algo 4: soft limit for the hottest single sensor, °C (the box cuts at 30)
+  f1x: [0, 100, 0],        // algo 4: force fan 1 to this % (0 = the learner chooses); for experiments
+  f2x: [0, 100, 0],        // algo 4: force fan 2 to this % (0 = the learner chooses)
   dwell: [30, 240, 60],    // algo 4 fan learner: minutes each fan combination is held (first 20 min settle, not scored)
   fade: [0.9, 1, 0.98],    // algo 4 fan learner: old evidence weight kept per new scored window
 };

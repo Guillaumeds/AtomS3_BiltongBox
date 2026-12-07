@@ -174,3 +174,10 @@ test('cascade keeps the hottest sensor near tsoft', () => {
   for (let i = 0; i < 10; i++) { res = controlStep(st, { ...r, ts: i * 60 }, plan); st = res.state; }
   assert.ok(res.cmd.t <= 24 - 1 + 0.01, `target lowered by the 1 °C excess: ${res.cmd.t}`);
 });
+
+test('fan override f1x/f2x beats the learner (still above the minimums)', () => {
+  const plan = { drying: true, mode: 'rh', session_id: 1, h_target: 50, heat_max: 95, t_cap: 25, fan1_min: 60, fan2_min: 40,
+    params: { algo: 4, hy: 0.1, kt: 0.1, tit: 1800, trate: 1, dwell: 60, fade: 0.98, tsoft: 28, f1x: 100, f2x: 70 } };
+  const res = controlStep(null, { ts: 0, h_front: 50, h_mid: 55, h_back: 58, t_front: 24, t_mid: 23, t_back: 22, t_out: 17, duty: 50 }, plan);
+  assert.equal(res.cmd.f1, 100); assert.equal(res.cmd.f2, 70);
+});

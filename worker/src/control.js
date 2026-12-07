@@ -217,8 +217,11 @@ export const ALGOS = {
   4: { name: 'cascade', step(st, r, plan, p, dt, brain) {
     const t = cascade(st, r, plan, p, dt);
     const arm = learnFans(st, r, plan, p, brain, st.pinnedHumid);
+    // f1x / f2x > 0: experiment override (Claude's hourly experiments); the learner keeps scoring what really ran
+    const f1 = p.f1x > 0 ? p.f1x : arm.f1, f2 = p.f2x > 0 ? p.f2x : arm.f2;
+    if (p.f1x > 0 || p.f2x > 0) { st.arm.f1 = f1; st.arm.f2 = f2; }
     // u is only the fallback hand-back for the box's own PI if the cloud goes quiet
-    return { u: r.duty ?? 0, t, f1: arm.f1, f2: arm.f2 };
+    return { u: r.duty ?? 0, t, f1, f2 };
   } },
 };
 
