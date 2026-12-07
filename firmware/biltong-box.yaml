@@ -1645,5 +1645,11 @@ script:
                 condition:
                   update.is_available: fw_update
                 then:
+                  # The download blocks the main loop (ESPHome docs): on weak Wi-Fi that can be many minutes with
+                  # the relays frozen. Heater OFF first, so a stalled update can never leave it heating unchecked.
+                  # Fans keep their speed (PWM runs in hardware), so air keeps flowing.
+                  - lambda: |-
+                      ESP_LOGW("update", "Firmware update starting: heater off for the download");
+                      id(relay1).turn_off();
                   - update.perform:
                       id: fw_update
