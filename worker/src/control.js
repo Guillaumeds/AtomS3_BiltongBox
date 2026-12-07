@@ -102,9 +102,8 @@ const ahIn = (r) => {
 //     It is kept in the state, so it carries over; the checks write it into the diary as the box's learned offset.
 //  3. Limits: never below the room (the heater can't cool), never above t_cap - hy - 0.05 (the average stays under the
 //     cap), moving at most trate °C per minute (no jumps, steady heat).
-//  4. Second lever, fans: when the target is pinned at the cap and the box is still too humid, the only way to lower
-//     the water in the air is more room air: fan 2 steps up (every 10 min). When there is heat to spare (target 1 °C
-//     under the cap and on target), fan 2 steps back down toward its minimum (less room air, less heat needed).
+//  4. Fans: chosen by the fan learner below (the fan combination decides the evenness). When the target is pinned at
+//     the cap and the box is still too humid, the learner may not pick a combination with less air.
 function cascade(st, r, plan, p, dt) {
   const h = rhAvg(r), t = tAvg(r), target = r.h_target ?? plan.h_target, ah = ahIn(r);
   const hi = plan.t_cap - (p.hy ?? 0.1) - 0.05, lo = Math.min(hi, r.t_out ?? 10);
@@ -116,24 +115,70 @@ function cascade(st, r, plan, p, dt) {
   const tff = tempForRh(ah, target);
   const want = tff + st.trim + p.kt * e;
   const pinnedHi = want > hi, pinnedLo = want < lo;
-  if (!((pinnedHi && e > 0) || (pinnedLo && e < 0)) && !disturbed(st, r))
+  st.quiet = disturbed(st, r);
+  st.pinnedHumid = st.tsp >= hi - 0.05 && e > 2;
+  if (!((pinnedHi && e > 0) || (pinnedLo && e < 0)) && !st.quiet)
     st.trim = clamp(st.trim + (p.kt * e * dt) / p.tit, -5, 5);
   const maxStep = p.trate * dt / 60;
   st.tsp = clamp(st.tsp + clamp(clamp(want, lo, hi) - st.tsp, -maxStep, maxStep), lo, hi);
-  // fans
-  st.fanAt = st.fanAt ?? r.ts;
-  if (r.ts - st.fanAt >= 600) {
-    st.fanAt = r.ts;
-    if (st.tsp >= hi - 0.05 && e > 2) st.f2 = clamp(st.f2 + p.step2, plan.fan2_min, 100);
-    else if (st.tsp < hi - 1 && Math.abs(e) < 2) st.f2 = clamp(st.f2 - p.step2, plan.fan2_min, 100);
-  }
   if (!st.histAt || r.ts - st.histAt >= 600) {
     st.histAt = r.ts;
     const r2 = (x, n = 100) => (x == null ? null : Math.round(x * n) / n);
     st.history = [...(st.history || []).slice(-23), { ts: r.ts, tsp: r2(st.tsp), tff: r2(tff), trim: r2(st.trim),
-      t: r2(t), h: r2(h, 10), ah: r2(ah), ah_out: r2(absHum(r.t_out, r.h_out)), f2: st.f2, spread: r2(rhSpread(r), 10) }];
+      t: r2(t), h: r2(h, 10), ah: r2(ah), ah_out: r2(absHum(r.t_out, r.h_out)), f1: st.arm?.f1, f2: st.arm?.f2, spread: r2(rhSpread(r), 10) }];
   }
   return st.tsp;
+}
+
+// ---- Fan learner (algo 4): long-term memory, carried from batch to batch --------------------------------------
+// The data of run 1 says the RH spread is the front-back temperature difference (2.5 %RH per °C, R² 0.92), and that
+// difference is set mostly by the fan combination, not by the heater. So the learner tries fan combinations ("arms"),
+// holds each for `dwell` minutes, scores the last part (after settling, door minutes excluded) by the mean RH spread,
+// and keeps a running average per arm in the brain (D1, ctl_state id 2). Choice: Thompson sampling: draw a plausible
+// spread for each arm from its average and uncertainty, pick the lowest. Arms with little evidence get tried, proven
+// ones get used; old evidence slowly fades (`fade`), because the meat changes as it dries.
+export const ARMS_F1 = [60, 80, 100], ARMS_F2 = [40, 55, 70, 85, 100];
+const SIGMA = 4;   // spread of one scored window around its arm's mean, %RH (run 1: 2.6-15 for the same arm)
+// Seed: run 1 (5-7 Dec), 40-min steady windows, nearest arm. Counted at half weight, so new data soon dominates.
+export const SEED = { '100/40': [5, 74.2], '100/100': [13, 160.0], '100/70': [13, 83.6], '100/85': [4, 47.6], '100/55': [2, 29.1], '60/85': [4, 47.3] };
+const PRIOR = { mean: 10, n: 0.5 };
+function newBrain() {
+  const arms = {};
+  for (const [k, [n, sum]] of Object.entries(SEED)) arms[k] = { n: n / 2, sum: sum / 2 };
+  return { v: 1, arms, samples: [] };
+}
+const armMean = (a) => ((a?.sum ?? 0) + PRIOR.mean * PRIOR.n) / ((a?.n ?? 0) + PRIOR.n);
+function gauss(rnd) { let u = 0, v = 0; while (u === 0) u = rnd(); v = rnd(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); }
+export function pickArm(brain, plan, rnd = Math.random, minAir = 0) {
+  let best = null;
+  for (const f1 of ARMS_F1) for (const f2 of ARMS_F2) {
+    if (f1 < plan.fan1_min || f2 < plan.fan2_min || f1 * 3 + f2 < minAir) continue;
+    const a = brain.arms[`${f1}/${f2}`], n = (a?.n ?? 0) + PRIOR.n;
+    const draw = armMean(a) + (SIGMA / Math.sqrt(n)) * gauss(rnd);
+    if (!best || draw < best.draw) best = { f1, f2, draw };
+  }
+  return best || { f1: Math.max(plan.fan1_min, 100), f2: Math.max(plan.fan2_min, 70) };
+}
+function learnFans(st, r, plan, p, brain, pinnedHumid) {
+  const dwell = p.dwell * 60, settle = Math.min(dwell / 2, 20 * 60);
+  if (!st.arm || r.ts - st.arm.since >= dwell) {
+    if (st.arm && st.arm.n >= (dwell - settle) / 120) {       // enough clean minutes: score it
+      const score = st.arm.sum / st.arm.n, key = `${st.arm.f1}/${st.arm.f2}`;
+      for (const a of Object.values(brain.arms)) { a.n *= p.fade; a.sum *= p.fade; }
+      const a = brain.arms[key] || (brain.arms[key] = { n: 0, sum: 0 });
+      a.n += 1; a.sum += score;
+      brain.samples = [...brain.samples.slice(-499), { ts: r.ts, session: plan.session_id, f1: st.arm.f1, f2: st.arm.f2,
+        spread: Math.round(score * 10) / 10, t_out: r.t_out, h_out: r.h_out, duty: st.arm.duty / st.arm.n, h_err: st.arm.err / st.arm.n }];
+    }
+    const minAir = pinnedHumid && st.arm ? st.arm.f1 * 3 + st.arm.f2 : 0;   // pinned at the cap and humid: no less air
+    const c = pickArm(brain, plan, Math.random, minAir);
+    st.arm = { f1: c.f1, f2: c.f2, since: r.ts, n: 0, sum: 0, duty: 0, err: 0 };
+  }
+  const sp = rhSpread(r);
+  if (r.ts - st.arm.since >= settle && sp != null && !st.quiet) {
+    st.arm.n++; st.arm.sum += sp; st.arm.duty += r.duty ?? 0; st.arm.err += (rhAvg(r) ?? 0) - (r.h_target ?? plan.h_target);
+  }
+  return st.arm;
 }
 
 export const ALGOS = {
@@ -163,22 +208,24 @@ export const ALGOS = {
     st.us = hot ? 0 : (st.us ?? u) + a * (u - (st.us ?? u));
     return { u: st.us, f1: plan.fan1_min, f2: climbFan2(st, r, plan, p) };
   } },
-  4: { name: 'cascade', step(st, r, plan, p, dt) {
+  4: { name: 'cascade', step(st, r, plan, p, dt, brain) {
     const t = cascade(st, r, plan, p, dt);
+    const arm = learnFans(st, r, plan, p, brain, st.pinnedHumid);
     // u is only the fallback hand-back for the box's own PI if the cloud goes quiet
-    return { u: r.duty ?? 0, t, f1: plan.fan1_min, f2: st.f2 };
+    return { u: r.duty ?? 0, t, f1: arm.f1, f2: arm.f2 };
   } },
 };
 
 // One control step. `state` is what the previous step returned (or null). Returns { cmd, state } or null (algo 0).
-export function controlStep(state, r, plan) {
+export function controlStep(state, r, plan, brainIn = null) {
   const p = plan?.params || {};
   const algo = Math.round(p.algo ?? 0);
   if (!plan || plan.mode !== 'rh' || !plan.drying || !ALGOS[algo]) return null;
   let st = state && state.algo === algo && state.session_id === plan.session_id ? state : { algo, session_id: plan.session_id };
   if (st.ts != null && r.ts - st.ts > 600) st = { algo, session_id: plan.session_id, f2: st.f2 };   // long gap: start over
   const dt = st.ts != null ? clamp(r.ts - st.ts, 10, 180) : 60;
-  const out = ALGOS[algo].step(st, r, plan, p, dt);
+  const brain = brainIn && brainIn.v === 1 ? brainIn : newBrain();
+  const out = ALGOS[algo].step(st, r, plan, p, dt, brain);
   st.ts = r.ts;
   const cmd = {
     u: Math.round(clamp(out.u, 0, plan.heat_max) * 10) / 10,
@@ -187,5 +234,6 @@ export function controlStep(state, r, plan) {
   };
   if (out.t != null && Number.isFinite(out.t)) cmd.t = Math.round(clamp(out.t, 5, plan.t_cap) * 100) / 100;
   st.cmd = cmd;
-  return { cmd, state: st };
+  st.brainView = Object.fromEntries(Object.entries(brain.arms).map(([k, a]) => [k, { n: Math.round(a.n * 10) / 10, mean: Math.round(armMean(a) * 10) / 10 }]));
+  return { cmd, state: st, brain };
 }

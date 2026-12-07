@@ -180,10 +180,13 @@ async function ingest(req, env) {
   if (plan?.mode === 'rh' && plan.drying && plan.params?.algo >= 1 && !b.manual) {
     try {
       const prev = await env.DB.prepare('SELECT state FROM ctl_state WHERE id = 1').first();
-      const res = controlStep(prev ? JSON.parse(prev.state) : null, row, plan);
+      // id 2: the brain, the learner's long-term memory across sessions (never reset by a new session)
+      const mem = await env.DB.prepare('SELECT state FROM ctl_state WHERE id = 2').first();
+      const res = controlStep(prev ? JSON.parse(prev.state) : null, row, plan, mem ? JSON.parse(mem.state) : null);
       if (res) {
         plan.cmd = res.cmd;
         stmts.push(env.DB.prepare('INSERT OR REPLACE INTO ctl_state (id, ts, state) VALUES (1, ?, ?)').bind(t, JSON.stringify(res.state)));
+        if (res.brain) stmts.push(env.DB.prepare('INSERT OR REPLACE INTO ctl_state (id, ts, state) VALUES (2, ?, ?)').bind(t, JSON.stringify(res.brain)));
       }
     } catch (e) { console.log('control', e?.message); }
   }
@@ -265,6 +268,10 @@ async function api(req, env, url) {
 
   if (p === '/api/ingest' && m === 'POST') return ingest(req, env);
   if (p === '/api/live' && m === 'GET') return live(env);
+  if (p === '/api/brain' && m === 'GET') {   // the controller's long-term memory (fan learner), read-only
+    const b = await env.DB.prepare('SELECT ts, state FROM ctl_state WHERE id = 2').first();
+    return json(b ? { ts: b.ts, ...JSON.parse(b.state) } : null);
+  }
   if (p === '/api/readings' && m === 'GET') {
     const to = Number(url.searchParams.get('to')) || now() + 60;
     const from = Number(url.searchParams.get('from')) || to - 86400;

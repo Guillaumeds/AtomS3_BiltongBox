@@ -139,3 +139,29 @@ test('cascade physics: temperature for a target RH, and fan 2 steps up when the 
   assert.equal(res.cmd.t, 24.85);
   assert.ok(res.cmd.f2 > 40, `fan 2 up when pinned and still humid: ${res.cmd.f2}`);
 });
+
+import { pickArm, SEED } from './control.js';
+test('fan learner: tries arms, scores them, remembers across sessions, respects the fan minimums', () => {
+  const plan = { drying: true, mode: 'rh', session_id: 1, h_target: 50, heat_max: 95, t_cap: 25, fan1_min: 20, fan2_min: 17,
+    params: { algo: 4, hy: 0.1, kt: 0.1, tit: 1800, trate: 0.05, dwell: 60, fade: 0.98 } };
+  // spread depends on the arm: 100/70 is best in this fake box
+  const spreadOf = (f1, f2) => (f1 === 100 && f2 === 70 ? 3 : 12);
+  let st = null, brain = null, res, cmd = { f1: 100, f2: 70 };
+  const counts = {};
+  for (let i = 0; i < 60 * 40; i++) {
+    const sp = spreadOf(cmd.f1, cmd.f2);
+    res = controlStep(st, { ts: i * 60, h_front: 50 - sp / 2, h_mid: 50, h_back: 50 + sp / 2, t_front: 22, t_mid: 22, t_back: 22,
+      t_out: 16, h_out: 78, duty: 50 }, plan, brain);
+    st = res.state; brain = res.brain; cmd = res.cmd;
+    const k = `${cmd.f1}/${cmd.f2}`; counts[k] = (counts[k] || 0) + 1;
+  }
+  assert.ok(brain.samples.length >= 30, `scored windows: ${brain.samples.length}`);
+  assert.ok(counts['100/70'] > 60 * 40 * 0.4, `mostly the best arm: ${JSON.stringify(counts)}`);
+  // new session: memory kept
+  const res2 = controlStep(null, { ts: 1e6, h_front: 49, h_mid: 50, h_back: 51, t_front: 22, t_mid: 22, t_back: 22, t_out: 16, duty: 40 },
+    { ...plan, session_id: 2 }, brain);
+  assert.equal(res2.brain.samples.length, brain.samples.length);
+  // minimums respected
+  for (let i = 0; i < 50; i++) { const a = pickArm(res2.brain, { fan1_min: 80, fan2_min: 70 }); assert.ok(a.f1 >= 80 && a.f2 >= 70); }
+  assert.ok(Object.keys(SEED).length > 0);
+});

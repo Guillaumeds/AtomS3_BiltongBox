@@ -76,6 +76,8 @@ export const PARAMS = {
   kt: [0.05, 2, 0.1],      // algo 4: proportional trim on top of the physics target, °C per %RH (also the trim's integral gain)
   tit: [120, 7200, 1800],  // algo 4: integral time of the RH -> temperature loop, s
   trate: [0.01, 1, 0.05],  // algo 4: fastest the temperature target may move, °C per minute
+  dwell: [30, 240, 60],    // algo 4 fan learner: minutes each fan combination is held (first 20 min settle, not scored)
+  fade: [0.9, 1, 0.98],    // algo 4 fan learner: old evidence weight kept per new scored window
 };
 // Params the firmware reads from the plan line (the rest are for the cloud controller only).
 export const FW_PARAMS = ['kc', 'ti', 'per', 'sw', 'lo', 'hi', 'step', 'l2', 'trial', 'ctl', 'hy'];
