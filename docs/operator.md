@@ -68,10 +68,19 @@ periods), `f2_set` (fan 2 from the slow loop), `fan1`, `fan2` (% commands), `rpm
   the glass spot as the worst; ask the owner now and then whether the difference is shrinking.
 - Later experiment (owner's idea): move the sensors to other positions for a few days each to map the box.
 
-**Who runs the checks (since 7 Dec):** the scheduled task "Biltong box 2-hourly check" fires into the owner's main
+**Who runs the checks (since 7 Dec):** the scheduled task "Biltong box hourly check" (every hour at :41) fires into the owner's main
 Claude Code session (the one with this repository attached and push rights), not into fresh sessions: fresh scheduled
 sessions had no repository access and every push was refused. The owner has given full rights, permanently: push
 firmware and Worker changes to `main` without asking.
+
+**The brain (owner, 7 Dec):** the Worker is the fast hands, Claude is the brain. Every minute the Worker (algo 4)
+works out the temperature target (physics: inside water content -> temperature for 50 % RH, plus a learned trim) and
+picks the fan combination (fan learner: Thompson sampling over fan 1 {60, 80, 100} x fan 2 {40, 55, 70, 85, 100},
+held `dwell` min, scored on RH spread, memory in `/api/brain`, kept across batches); the box holds the temperature
+with its 0.1 °C thermostat. Every hour Claude reads everything, refits the models on all the data, researches one new
+idea, and changes the algorithm itself when the data says so. Be creative: don't repeat the same experiment path.
+Run-1 facts the learner was seeded with: RH spread = 2.5 x (front - back °C) + 3.7 (R² 0.92); the front-back
+difference follows the fan combination, not the heater; best seen 100/70 (6.4 % mean spread), worst ~38/95 (21 %).
 
 ## 3. Act (small, one change at a time, explain it)
 
