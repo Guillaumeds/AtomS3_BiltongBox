@@ -73,6 +73,11 @@ Claude Code session (the one with this repository attached and push rights), not
 sessions had no repository access and every push was refused. The owner has given full rights, permanently: push
 firmware and Worker changes to `main` without asking.
 
+**Owner's choice (7 Dec 09:15):** an EVEN box at 50 % (not 50 % with a big spread, not even at ~58 %). With heat
+from the floor only, the two pull against each other (heat → 50 % but layering), so the physical fixes suggested to the
+owner are: an inside 120 mm circulation fan at the top blowing down (PWM splitter on fan 1), oven trays raised off the
+heated trays, a dehumidifier in the room. Ask whether any were done, and measure before/after when they are.
+
 **The brain (owner, 7 Dec):** the Worker is the fast hands, Claude is the brain. Every minute the Worker (algo 4)
 works out the temperature target (physics: inside water content -> temperature for 50 % RH, plus a learned trim) and
 picks the fan combination (fan learner: Thompson sampling over fan 1 {60, 80, 100} x fan 2 {40, 55, 70, 85, 100},
