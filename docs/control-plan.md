@@ -126,3 +126,4 @@ Learned from the data (Claude's checks, 7 Dec); the hourly diary entries hold th
 - First 15 min with the bottom sensor missing: mid and top sit 0.5–1.4 °C and 1.3–3.5 % RH apart. Before the fan they were about 2 °C and 6 % apart.
 - Literature: large-space destratification usually blows downward. Upward also works, but needs more air speed. The air has to reach the floor (0.2–0.5 m/s) or only the middle layers mix. Our fan sits on the floor, so the floor layer is what it lifts.
 - Guard: when any inside sensor is missing, the cascade aims 2 °C lower (the bottom over the floor is unwatched; measured: all-three avg 24.7 vs mid+top 22.9).
+- **A/B, 7 Dec 11:44–11:53 (same 22.75 °C target, bottom sensor missing):** middle–top gap with the fan ON 1.0 °C / 2.7 % RH, heater 50–75 %. Fan OFF: 2.5–2.8 °C / 7.3–7.9 % RH within 5 min, heater 65–83 %. The mixing fan cuts the layering to about a third and needs less heat. Keep it on (`mix` 1).
