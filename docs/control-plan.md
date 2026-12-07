@@ -156,4 +156,5 @@ Water removed (relative) = rpm as a fraction of full (4950) × the inside − ou
 - The spread stays about 5 % at every fan speed: the mixing fan sets the evenness, not the extraction fans.
 - Fan power ∝ rpm³, but these fans use a few watts against a heater of hundreds of watts. The heater is the cost: slowing the fans saves almost nothing directly, and only helps by letting the same heat reach a lower RH.
 - Inside the 25 °C cap, 50 % can't be reached in this room (54.9 % at full fans). Cheapest even 50 %: an average of about 27 °C at full fans (heater about 99 %). Fans 80/80 at about 26.5 °C gives roughly the same RH with less heat, but dries more slowly. Both need the owner to raise the cap above 25 °C.
+- Fan 2 alone at 80 % (fan 1 at 100), at the 25 °C cap, 7 Dec night (room about 19 °C / 71 %): spread 4.9 → 4.1 % and bottom-to-top gap 1.3 → 1.0 °C. RH 55.4 → 55.2 % and heater 53 → 51 % were unchanged. Compared over an hour each (19:41–20:41 against 20:51–21:41). At full speed, fan 2 seems to pull warm floor air up one side; easing it evens the box at no RH cost. Kept; fan 2 at 60 % is next.
 
