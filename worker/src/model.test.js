@@ -205,3 +205,12 @@ test('plan line carries the mixing fan switch (default on)', () => {
   assert.match(planLine({ ...base, params: {} }), / mx=1$/);
   assert.match(planLine({ ...base, params: { mix: 0 } }), / mx=0$/);
 });
+
+test('cascade aims 2 °C lower while an inside sensor is missing', () => {
+  const plan = { drying: true, mode: 'rh', session_id: 1, h_target: 50, heat_max: 95, t_cap: 25, fan1_min: 20, fan2_min: 17,
+    params: { algo: 4, hy: 0.2, kt: 0.1, tit: 1800, trate: 1, tsoft: 29, f1x: 100, f2x: 100 } };
+  const r = { ts: 0, h_mid: 62, h_back: 64, t_mid: 22.5, t_back: 22, t_out: 18, duty: 50 };
+  let res = controlStep(null, r, plan), st = res.state;
+  for (let i = 1; i < 60; i++) { res = controlStep(st, { ...r, ts: i * 60 }, plan); st = res.state; }
+  assert.ok(Math.abs(res.cmd.t - 22.75) < 0.01, `ceiling t_cap - hy - 0.05 - 2: ${res.cmd.t}`);
+});

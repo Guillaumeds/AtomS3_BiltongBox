@@ -111,6 +111,9 @@ function cascade(st, r, plan, p, dt) {
   const tm = tMax(r);
   let hi = plan.t_cap - (p.hy ?? 0.1) - 0.05;
   if (t != null && tm != null) hi = Math.min(hi, t + ((p.tsoft ?? 28) - tm));
+  // a missing inside sensor (e.g. the bottom one over the heated floor) leaves the hottest layer unwatched: the
+  // average of the rest runs about 2 °C cooler than all three, so aim 2 °C lower until it reports again
+  if (['t_front', 't_mid', 't_back'].some((k) => r[k] == null)) hi -= 2;
   const lo = Math.min(hi, r.t_out ?? 10);
   hi = Math.max(hi, lo);
   if (st.tsp == null) st.tsp = clamp(t ?? lo, lo, hi);    // start from where the box is (bumpless)

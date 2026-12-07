@@ -119,3 +119,10 @@ Learned from the data (Claude's checks, 7 Dec); the hourly diary entries hold th
   above the 25 °C cap. So 50 % is reachable only at the cap, and only if the box is mixed.
 - **Wi-Fi:** the RSSI is −88 to −94 dBm, with gaps of 6–31 min. OTA downloads block the ESPHome loop, so the firmware
   now turns the heater off before an update. A Wi-Fi extender near the box would help.
+
+### Mixing fan (7 Dec 10:15)
+
+- Spare 120 mm fan on the floor, in the middle, on bolts about 3 cm up, tilted about 5° toward the glass, at about half speed, on relay 2 (fw .132, plan key `mx=`, param `mix`; failsafe ON).
+- First 15 min with the bottom sensor missing: mid and top sit 0.5–1.4 °C and 1.3–3.5 % RH apart. Before the fan they were about 2 °C and 6 % apart.
+- Literature: large-space destratification usually blows downward. Upward also works, but needs more air speed. The air has to reach the floor (0.2–0.5 m/s) or only the middle layers mix. Our fan sits on the floor, so the floor layer is what it lifts.
+- Guard: when any inside sensor is missing, the cascade aims 2 °C lower (the bottom over the floor is unwatched; measured: all-three avg 24.7 vs mid+top 22.9).
