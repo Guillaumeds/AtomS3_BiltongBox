@@ -5,8 +5,8 @@ every 2 hours that follows this file. The owner can also open any session and as
 steps answer that.
 
 **Mission (owner, run 1, 5 Dec 2026): make relative humidity as even as possible through the whole box**, the
-watched spot by the glass included, while the average holds the session's RH targets (60 % day, 50 % night; the
-owner's, fixed for this run: thin cuts, the run is for data). RH is what matters: it sets how hard the air pulls
+watched spot by the glass included, while the average holds the session's RH targets (50 % day and night since 7 Dec 05:00,
+after the box sat at 60–65 % the night before; earlier 60 % day / 50 % night; the owner's, fixed for this run: thin cuts, the run is for data). RH is what matters: it sets how hard the air pulls
 water from the meat. Temperature differences don't matter in themselves; they are only a means (RH spread here comes
 from temperature spread, because the air's water content is nearly uniform). Everything else is Claude's to
 experiment with: airflow, fan split, heater period and duty, loop tuning, firmware.
@@ -67,6 +67,11 @@ periods), `f2_set` (fan 2 from the slow loop), `fan1`, `fan2` (% commands), `rpm
 - Owner's eye, 6 Dec noon: top level, middle and back rows slightly drier than the front row by the glass. Confirms
   the glass spot as the worst; ask the owner now and then whether the difference is shrinking.
 - Later experiment (owner's idea): move the sensors to other positions for a few days each to map the box.
+
+**Who runs the checks (since 7 Dec):** the scheduled task "Biltong box 2-hourly check" fires into the owner's main
+Claude Code session (the one with this repository attached and push rights), not into fresh sessions: fresh scheduled
+sessions had no repository access and every push was refused. The owner has given full rights, permanently: push
+firmware and Worker changes to `main` without asking.
 
 ## 3. Act (small, one change at a time, explain it)
 
