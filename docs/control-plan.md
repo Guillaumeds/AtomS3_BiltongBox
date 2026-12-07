@@ -138,4 +138,22 @@ Learned from the data (Claude's checks, 7 Dec); the hourly diary entries hold th
 
 - Room air 18.6–18.8 °C / 72 % throughout.
 - RH falls only about 1.5 %/°C because the water in the box air rises with temperature: warmer meat gives off water faster, so some of the extra heat goes into drying speed, not lower RH.
-- At full fans the heater is nearly maxed at about 26 °C. Higher averages need less airflow (fan sweep next).
+- At full fans the heater is nearly maxed at about 26 °C. Higher averages need less airflow.
+- 27 °C step: 26.8 °C, RH 51.6 %, heater about 99 %. This is the full-fan limit, so 28–30 °C can't be reached at full fans.
+
+### Fan sweep (7 Dec evening, heater pushed to 100 % or the 30.2 °C cap)
+
+| Fans f1/f2 % | rpm | Avg °C | RH % | Heater % | Spread % | Bottom/mid/top °C | Inside − outside water g/m³ | Water removed (relative) |
+|---|---|---|---|---|---|---|---|---|
+| 100/80 | about 4950/1700 | 27.2 | 50.1 | 100 | 5.5 | – | – | – |
+| 80/80 | 4041/1681 | 28.0 | 48.9 | 100 | 5.2 | 28.7/28.1/27.2 | 1.48 | 1.20 |
+| 60/60 | 3096/1261 | 29.2 | 47.1 | 100 | 4.9 | 29.8/29.4/28.4 | 1.67 | 1.04 |
+| 40/40 | 2005/837 | 29.9 (at the cap) | 46.6 | 94 | 4.9 | 30.4/30.2/29.1 | 2.03 | 0.82 |
+
+Water removed (relative) = rpm as a fraction of full (4950) × the inside − outside water difference. Room air was about 20 °C / 68 %.
+
+- Halving the airflow lowers RH by only about 3.5 % and warms the box by about 2 °C at the same heater power. It also cuts the water removed by about a third, so drying slows.
+- The spread stays about 5 % at every fan speed: the mixing fan sets the evenness, not the extraction fans.
+- Fan power ∝ rpm³, but these fans use a few watts against a heater of hundreds of watts. The heater is the cost: slowing the fans saves almost nothing directly, and only helps by letting the same heat reach a lower RH.
+- Inside the 25 °C cap, 50 % can't be reached in this room (54.9 % at full fans). Cheapest even 50 %: an average of about 27 °C at full fans (heater about 99 %). Fans 80/80 at about 26.5 °C gives roughly the same RH with less heat, but dries more slowly. Both need the owner to raise the cap above 25 °C.
+
