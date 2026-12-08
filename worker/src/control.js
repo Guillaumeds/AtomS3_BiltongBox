@@ -230,9 +230,18 @@ export const ALGOS = {
       const ta = tAvg(r);
       if (ta == null) return { u: 0, f1, f2 };
       const e = t - ta, hmax = plan.heat_max;
-      const v = p.kpu * e + (st.ui ?? r.duty ?? 0);
+      // feedforward on the room (kff % per °C of lift over the room): the heat the box needs follows target - room,
+      // so a warming room lowers the duty at once instead of waiting for the integral (which lags a ramp and let
+      // the average creep over the cap on the morning of 8 Dec). The integral then only holds the residual.
+      const kff = p.kff ?? 0;
+      const ffOf = (k) => (k > 0 && r.t_out != null ? k * (t - r.t_out) : 0);
+      const ff = ffOf(kff);
+      if ((st.kff ?? 0) !== kff) st.ui = (st.ui ?? r.duty ?? 0) + ffOf(st.kff ?? 0) - ff;   // bumpless when kff changes
+      st.kff = kff;
+      const ui0 = st.ui ?? (r.duty ?? 0) - ff;
+      const v = p.kpu * e + ui0 + ff;
       const u = clamp(v, 0, hmax);
-      st.ui = clamp((st.ui ?? r.duty ?? 0) + (p.kpu * e * dt) / p.tiu + ((u - v) * dt) / p.tiu, 0, hmax);
+      st.ui = clamp(ui0 + (p.kpu * e * dt) / p.tiu + ((u - v) * dt) / p.tiu, -hmax, hmax);
       return { u, f1, f2 };   // no t: the box uses the duty path
     }
     // u is only the fallback hand-back for the box's own PI if the cloud goes quiet

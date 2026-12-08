@@ -214,3 +214,17 @@ test('cascade aims 2 °C lower while an inside sensor is missing', () => {
   for (let i = 1; i < 60; i++) { res = controlStep(st, { ...r, ts: i * 60 }, plan); st = res.state; }
   assert.ok(Math.abs(res.cmd.t - 22.75) < 0.01, `ceiling t_cap - hy - 0.05 - 2: ${res.cmd.t}`);
 });
+
+test('cascade inner feedforward: bumpless when switched on, and a warmer room lowers the duty at once', () => {
+  const mk = (kff) => ({ drying: true, mode: 'rh', session_id: 1, h_target: 50, heat_max: 95, t_cap: 25, fan1_min: 20, fan2_min: 17,
+    params: { algo: 4, hy: 0.25, kt: 0.1, tit: 1800, trate: 1, tsoft: 29, inner: 1, kpu: 25, tiu: 450, kff, f1x: 100, f2x: 60 } });
+  const r = { h_front: 53, h_mid: 54, h_back: 56, t_front: 24.9, t_mid: 24.8, t_back: 24.3, t_out: 19, h_out: 70, duty: 50 };
+  let res = controlStep(null, { ...r, ts: 0 }, mk(0)), st = res.state;
+  for (let i = 1; i < 10; i++) { res = controlStep(st, { ...r, ts: i * 60 }, mk(0)); st = res.state; }
+  const before = res.cmd.u;
+  res = controlStep(st, { ...r, ts: 600 }, mk(9)); st = res.state;
+  assert.ok(Math.abs(res.cmd.u - before) < 1, `bumpless: ${before} -> ${res.cmd.u}`);
+  const steady = res.cmd.u;
+  res = controlStep(st, { ...r, t_out: 20, ts: 660 }, mk(9));
+  assert.ok(res.cmd.u < steady - 7, `room +1 °C cuts about kff: ${steady} -> ${res.cmd.u}`);
+});
