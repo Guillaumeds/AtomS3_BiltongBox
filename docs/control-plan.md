@@ -166,3 +166,4 @@ Water removed (relative) = rpm as a fraction of full (4950) × the inside − ou
 - Neither halving the integral gain (tiu 600 → 1200) nor lowering the proportional gain (kpu 25 → 15) changed the amplitude. kpu 15 only shortened the period. This is not a gain problem; it is the box plus the 0.1 °C sensor steps (a quantized-PI limit cycle).
 - The Worker's 600 s step in control.js only writes history and does not cause it.
 - It is worth about ±0.2 % RH. Leave it: kpu 25, tiu 600.
+- **Back fan (fan 1) at 80 % (8 Dec 04:46–05:40, fan 2 at 60 %):** spread 3.5 % vs 3.4 % at 100 %, RH 52.8 vs 52.9 %, dAH 0.97 both. The 40 mm back fan barely affects the RH or the evenness; keep it at 100 %.
