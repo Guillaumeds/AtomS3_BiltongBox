@@ -160,3 +160,9 @@ Water removed (relative) = rpm as a fraction of full (4950) × the inside − ou
 - Fan 2 at 60 % (21:51–22:41): spread 4.1 → 3.6 %, gap 0.9 → 0.7 °C (bottom/mid/top 25.0/24.8/24.3). RH 55.0 %, heater 50 %, inside − outside water 0.93 g/m³. Fan 1's rpm rose 4960 → 5220 as fan 2 slowed, so the two fans share the plenum and fan 1 takes up part of the flow; the total extraction barely drops. Kept.
 - Fan 2 at 40 % (22:51–23:41): spread unchanged at 3.6 %, but RH 55.0 → 55.3 % and inside − outside water 0.93 → 1.14 g/m³. Fan 1 can no longer make up the flow, so extraction falls. This is past the point of diminishing returns. Fan 2 at 60 % is the best setting at the cap.
 
+
+### The ±0.1 °C hunt (8 Dec night, cloud inner loop at the 25 °C cap)
+- The inside average swings about 0.2 °C peak to peak every 7–10 min. All three sensors move together, the room is steady, and heater duty leads each rise (about 62 % → 67 %).
+- Neither halving the integral gain (tiu 600 → 1200) nor lowering the proportional gain (kpu 25 → 15) changed the amplitude. kpu 15 only shortened the period. This is not a gain problem; it is the box plus the 0.1 °C sensor steps (a quantized-PI limit cycle).
+- The Worker's 600 s step in control.js only writes history and does not cause it.
+- It is worth about ±0.2 % RH. Leave it: kpu 25, tiu 600.
