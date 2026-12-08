@@ -167,3 +167,5 @@ Water removed (relative) = rpm as a fraction of full (4950) × the inside − ou
 - The Worker's 600 s step in control.js only writes history and does not cause it.
 - It is worth about ±0.2 % RH. Leave it: kpu 25, tiu 600.
 - **Back fan (fan 1) at 80 % (8 Dec 04:46–05:40, fan 2 at 60 %):** spread 3.5 % vs 3.4 % at 100 %, RH 52.8 vs 52.9 %, dAH 0.97 both. The 40 mm back fan barely affects the RH or the evenness; keep it at 100 %.
+- **Fan 2 at 80 % retested on the same night (8 Dec 05:42–06:05):** spread 3.8 % vs 3.4–3.5 % at 60 %, RH 52.9 % for both, more heat (68 vs 59–66 %). The earlier result was not drift: fan 2 at 60 % is the most even.
+- **Cap trip as the room warms (8 Dec 06:39):** the room rose 18.3 → 18.7 °C, the box needed less heat, and the cloud PI's integral (tiu 600) unwound too slowly. The average sat at 24.93–24.99 for 8 minutes, then 25.03 tripped the cap. Answer: hy 0.25. Candidate fix: feedforward on the room temperature in the cloud inner loop.
