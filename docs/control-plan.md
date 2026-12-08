@@ -176,3 +176,5 @@ Water removed (relative) = rpm as a fraction of full (4950) × the inside − ou
 - The meat was too hot and dry. New settings: RH target 67 %, t_cap 21 °C, mixing fan off, fans 40/30, hourly checks only.
 - Right after the change, with the mixing fan off and the fans low, the spread rose from 3.0 % to 5.8–6.9 % within 5 min (bottom/mid/top 24.5/24.2/23.3 while cooling). This confirms the mixing fan is what keeps the box even.
 - Case hardening (biltong guides): the outer layer dries faster than the inside with strong airflow on the surface, high heat or low RH. Slower air, cooler and more humid fixes it.
+- **No heat makes the box even (8 Dec 10:00–10:10):** cooling with the heater off, the spread fell to 0.5 % with no mixing fan (bottom/mid/top 20.1/20.4/20.4). The layering comes from the heated floor.
+- **Freeze with the heater on (8 Dec 10:11–10:18, 7 min):** the average rose 20.2 → 24.4 °C (bottom 25.9) during a stalled cloud post. At a 21 °C cap the heater is set to heat_max 10 (off), so a freeze can't leave it on.
