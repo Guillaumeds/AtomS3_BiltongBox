@@ -1,0 +1,22 @@
+{
+  "name": "Biltong Box",
+  "version": "2026.12.11.186",
+  "home_assistant_domain": "esphome",
+  "new_install_prompt_erase": true,
+  "builds": [
+    {
+      "chipFamily": "ESP32-S3",
+      "ota": {
+        "path": "https://guillaumeds.github.io/AtomS3_BiltongBox/firmware/biltong-box.ota.bin",
+        "md5": "055fad5977c91166c47e82ed7543f702",
+        "summary": "Biltong Box 2026.12.11.186"
+      },
+      "parts": [
+        {
+          "path": "biltong-box.factory.bin",
+          "offset": 0
+        }
+      ]
+    }
+  ]
+}
