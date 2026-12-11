@@ -228,3 +228,16 @@ test('cascade inner feedforward: bumpless when switched on, and a warmer room lo
   res = controlStep(st, { ...r, t_out: 20, ts: 660 }, mk(9));
   assert.ok(res.cmd.u < steady - 7, `room +1 °C cuts about kff: ${steady} -> ${res.cmd.u}`);
 });
+
+test('cascade does not start its target from a reading without inside sensors', () => {
+  const plan = { drying: true, mode: 'rh', session_id: 1, h_target: 50, heat_max: 95, t_cap: 25, fan1_min: 20, fan2_min: 17,
+    params: { algo: 4, hy: 0.35, kt: 0.2, tit: 1800, trate: 1, tsoft: 29, inner: 1, kpu: 25, tiu: 450, kff: 9, f1x: 40, f2x: 30 } };
+  // 11 Dec 09:46: after a long silence the first reading had no inside sensors, then 8 min later a normal one
+  let res = controlStep(null, { ts: 0, duty: 0 }, plan);
+  assert.equal(res.cmd.u, 0, 'no sensors: heater off');
+  assert.equal(res.state.tsp, undefined, 'no target from an empty reading');
+  const r = { ts: 498, h_front: 73.5, h_mid: 73.9, h_back: 73.9, t_front: 17.7, t_mid: 17.7, t_back: 17.5, t_out: 16, h_out: 81, duty: 24 };
+  res = controlStep(res.state, r, plan);
+  assert.ok(res.state.tsp >= 17.6, `starts from the box, not 10 °C: ${res.state.tsp}`);
+  assert.ok(res.cmd.u > 0, `too humid: heater on at once: ${res.cmd.u}`);
+});

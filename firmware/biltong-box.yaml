@@ -55,6 +55,7 @@ esphome:
     - biltong_ui.h
     - biltong_web.h
     - biltong_ctl.h
+    - biltong_net.h
   on_boot:
     # G38 feeds 3.3 V to the mux and SHT41 boards (and sets the I2C pull-up level), so it must be
     # HIGH before the I2C bus starts (bus setup priority 1000). Strongest drive, then 50 ms to settle.
@@ -76,6 +77,7 @@ esphome:
     - priority: -100
       then:
         - lambda: biltong::start_web();
+        - lambda: 'if (strlen("${ingest_token}") > 0) biltong_net::start("${cloud_base}/api/ingest", "Bearer ${ingest_token}");'
         - delay: 3s
         - script.execute: sensor_retry   # sensors usually fail their first check: the mux wasn't ready yet
         - delay: 5s
@@ -112,7 +114,7 @@ wifi:
   on_connect:
     - lambda: id(wifi_down_since) = 0;
   on_disconnect:
-    - lambda: id(wifi_down_since) = millis();
+    - lambda: id(wifi_down_since) = millis(); biltong_net::wifi_drops++;
 
 captive_portal:
 
@@ -1170,6 +1172,76 @@ interval:
   - interval: 60s
     then:
       - script.execute: cloud_post
+  # Cloud replies: the cloud task posts in the background; the plan it brings back is applied here.
+  - interval: 1s
+    then:
+      - lambda: |-
+          biltong_net::wifi_ok = wifi::global_wifi_component->is_connected();
+          int status = 0;
+          std::string body;
+          if (!biltong_net::take_reply(status, body)) return;
+          if (status != 200) {
+            ESP_LOGW("cloud", "Ingest HTTP %d", status);
+            return;
+          }
+          int plan = 0, dry = 0;
+          sscanf(body.c_str(), "plan=%d", &plan);
+          if (plan == 2) {   // humidity-only session
+            if (id(manual)) return;
+            float hh = NAN, tc = NAN, a1 = NAN, a2 = NAN, hm = NAN;
+            int n2 = sscanf(body.c_str(), "plan=2 dry=%d h=%f t_cap=%f f1=%f f2=%f heat=%f", &dry, &hh, &tc, &a1, &a2, &hm);
+            if (n2 >= 1 && dry == 0) {
+              if (id(drying).state) { ESP_LOGI("cloud", "Session ended: Drying off"); id(drying).turn_off(); }
+              return;
+            }
+            if (n2 < 6 || !(hh > 5 && hh < 95) || !(tc > 5 && tc < 46)) return;
+            auto g = [](float &dst, float v) { if (std::isnan(dst) || fabsf(dst - v) > 0.05f) dst = v; };
+            g(id(rh_target), hh); g(id(t_cap_v), tc);
+            g(id(f1_min_v), std::min(100.0f, std::max(12.0f, a1)));
+            g(id(f2_min_v), std::min(100.0f, std::max(17.0f, a2)));
+            g(id(heat_cap), std::min(100.0f, std::max(0.0f, hm)));
+            // optional tuning: " key=value" after the fixed fields
+            auto opt = [&](const char *key, float &dst, float lo, float hi) {
+              const char *q = strstr(body.c_str(), key);
+              if (!q) return;
+              float v = atof(q + strlen(key));
+              if (v >= lo && v <= hi) g(dst, v);
+            };
+            opt(" kc=", id(p_kc), 0.5f, 40); opt(" ti=", id(p_ti), 60, 3600); opt(" per=", id(p_per), 30, 1800); opt(" sw=", id(p_sw), 5, 60); opt(" hy=", id(p_hy), 0.05f, 2); id(p_tabs) = 30; opt(" tabs=", id(p_tabs), 25, 35);
+            opt(" lo=", id(p_lo), 0.1f, 0.9f); opt(" hi=", id(p_hi), 0.2f, 1); opt(" step=", id(p_step), 1, 20);
+            opt(" l2=", id(p_l2), 5, 120); opt(" trial=", id(p_trial), 0, 1); opt(" ctl=", id(p_ctl), 0, 3);
+            // cloud command: " cu=<heater %> cf1=<fan 1 %> cf2=<fan 2 %>"; absent = local control
+            { const char *qm = strstr(body.c_str(), " mx=");
+              if (qm) { id(cmd_mx) = atoi(qm + 4) ? 1 : 0; id(mx_at) = millis(); } }
+            const char *cq = strstr(body.c_str(), " cu=");
+            if (cq) {
+              float cu = atof(cq + 4), c1 = -1, c2 = -1;
+              const char *q1 = strstr(body.c_str(), " cf1="), *q2 = strstr(body.c_str(), " cf2=");
+              if (q1) c1 = atof(q1 + 5);
+              if (q2) c2 = atof(q2 + 5);
+              const char *qt = strstr(body.c_str(), " ct=");
+              float ctv = qt ? atof(qt + 4) : -1;
+              if (!(ctv >= 5 && ctv <= 30)) ctv = -1;
+              if (cu >= 0 && cu <= 100) { id(cmd_u) = cu; id(cmd_f1) = c1; id(cmd_f2) = c2; id(cmd_t) = ctv; id(cmd_at) = millis(); }
+            } else { id(cmd_at) = 0; id(cmd_u) = -1; id(cmd_t) = -1; }
+            id(rh_mode) = true;
+            if (!id(drying).state) { ESP_LOGI("cloud", "Session running: Drying on (humidity control)"); id(drying).turn_on(); }
+            return;
+          }
+          if (plan == 1 && !id(manual)) id(rh_mode) = false;
+          float a = NAN, b = NAN, c = NAN, d = NAN;
+          int n = sscanf(body.c_str(), "plan=%d dry=%d t_min=%f t_max=%f h_min=%f h_max=%f", &plan, &dry, &a, &b, &c, &d);
+          if (n < 1 || plan == 0 || id(manual)) return;
+          if (n >= 2 && dry == 0) {
+            if (id(drying).state) { ESP_LOGI("cloud", "Session ended: Drying off"); id(drying).turn_off(); }
+            return;
+          }
+          if (n < 6 || !(a < b) || !(c < d)) return;
+          auto set = [](number::Number *num, float v) {
+            if (fabsf(num->state - v) > 0.05f) num->make_call().set_value(v).perform();
+          };
+          set(id(t_min), a); set(id(t_max), b); set(id(h_min), c); set(id(h_max), d);
+          if (!id(drying).state) { ESP_LOGI("cloud", "Session running: Drying on"); id(drying).turn_on(); }
   # While testing, look for new firmware every 5 minutes (a tiny JSON fetch from GitHub Pages).
   - interval: 5min
     then:
@@ -1531,133 +1603,67 @@ script:
   - id: cloud_post
     mode: single
     then:
-      - if:
-          condition:
-            lambda: 'return wifi::global_wifi_component->is_connected() && strlen("${ingest_token}") > 0;'
-          then:
-            - http_request.post:
-                url: ${cloud_base}/api/ingest
-                capture_response: true
-                max_response_buffer_size: 512
-                request_headers:
-                  Content-Type: application/json
-                  Authorization: "Bearer ${ingest_token}"
-                json: |-
-                  // Per-position averages (a role can have more than one sensor). Roles: 1 middle, 2 front, 3 back, 4 outside.
-                  sensor::Sensor *ts_[8] = {id(t1), id(t2), id(t3), id(t4), id(t5), id(t6), id(t7), id(t8)};
-                  sensor::Sensor *hs_[8] = {id(h1), id(h2), id(h3), id(h4), id(h5), id(h6), id(h7), id(h8)};
-                  uint8_t roles[8] = {id(role1), id(role2), id(role3), id(role4), id(role5), id(role6), id(role7), id(role8)};
-                  const char *names[5] = {"", "mid", "front", "back", "out"};
-                  for (int r = 1; r <= 4; r++) {
-                    float st = 0, sh = 0; int nt = 0, nh = 0;
-                    for (int i = 0; i < 8; i++) {
-                      if (roles[i] != r) continue;
-                      if (ts_[i]->has_state() && !std::isnan(ts_[i]->state)) { st += ts_[i]->state; nt++; }
-                      if (hs_[i]->has_state() && !std::isnan(hs_[i]->state)) { sh += hs_[i]->state; nh++; }
-                    }
-                    if (nt) root[std::string("t_") + names[r]] = st / nt;
-                    if (nh) root[std::string("h_") + names[r]] = sh / nh;
-                  }
-                  if (!std::isnan(id(avg_temp).state)) root["t_avg"] = id(avg_temp).state;
-                  if (!std::isnan(id(avg_hum).state)) root["h_avg"] = id(avg_hum).state;
-                  root["fan1"] = id(fan_ch1).state ? id(fan_ch1).speed : 0;
-                  root["fan2"] = id(fan_ch2).state ? id(fan_ch2).speed : 0;
-                  if (!std::isnan(id(rpm_ch1).state)) root["rpm1"] = id(rpm_ch1).state;
-                  if (!std::isnan(id(rpm_ch2).state)) root["rpm2"] = id(rpm_ch2).state;
-                  root["heater"] = (id(relay_bits) & 0x01) ? 1 : 0;
-                  bool rh_on = id(rh_mode) && id(drying).state && !id(manual);
-                  root["rh_mode"] = rh_on ? 1 : 0;
-                  if (rh_on && !std::isnan(id(h_ramp))) root["h_target"] = id(h_ramp);
-                  root["duty"] = id(tp_duty);
-                  root["relays"] = id(relay_count);
-                  if (rh_on) { root["f2_set"] = id(f2_set); root["f1_trial"] = id(f1_trial_on) ? 1 : 0; root["ctrl"] = id(ctrl_code);
-                    if (!std::isnan(id(h_ctl))) root["h_ctl"] = id(h_ctl);
-                    root["cloud"] = (id(cmd_at) != 0 && millis() - id(cmd_at) < 180000UL && id(cmd_u) >= 0) ? 1 : 0;
-                    char pb[120]; snprintf(pb, sizeof pb, "kc=%.1f ti=%.0f per=%.0f sw=%.0f lo=%.2f hi=%.2f step=%.0f l2=%.0f trial=%.0f ctl=%.0f",
-                      id(p_kc), id(p_ti), id(p_per), id(p_sw), id(p_lo), id(p_hi), id(p_step), id(p_l2), id(p_trial), id(p_ctl));
-                    root["params"] = pb;
-                    if (id(cmd_at) != 0 && millis() - id(cmd_at) < 180000UL && id(cmd_t) > 0) root["t_set"] = id(cmd_t); }
-                  root["humid"] = id(humid) ? 1 : 0;
-                  root["drying"] = id(drying).state ? 1 : 0;
-                  root["manual"] = id(manual) ? 1 : 0;
-                  root["t_min"] = id(t_min).state;
-                  root["t_max"] = id(t_max).state;
-                  root["h_min"] = id(h_min).state;
-                  root["h_max"] = id(h_max).state;
-                  if (!std::isnan(id(wifi_rssi).state)) root["rssi"] = id(wifi_rssi).state;
-                  root["uptime_s"] = (uint32_t) (millis() / 1000);
-                  root["fw"] = "${fw_version}";
-                  root["status"] = id(control_status).state;
-                on_response:
-                  then:
-                    - lambda: |-
-                        if (response->status_code != 200) {
-                          ESP_LOGW("cloud", "Ingest HTTP %d", response->status_code);
-                          return;
-                        }
-                        int plan = 0, dry = 0;
-                        sscanf(body.c_str(), "plan=%d", &plan);
-                        if (plan == 2) {   // humidity-only session
-                          if (id(manual)) return;
-                          float hh = NAN, tc = NAN, a1 = NAN, a2 = NAN, hm = NAN;
-                          int n2 = sscanf(body.c_str(), "plan=2 dry=%d h=%f t_cap=%f f1=%f f2=%f heat=%f", &dry, &hh, &tc, &a1, &a2, &hm);
-                          if (n2 >= 1 && dry == 0) {
-                            if (id(drying).state) { ESP_LOGI("cloud", "Session ended: Drying off"); id(drying).turn_off(); }
-                            return;
-                          }
-                          if (n2 < 6 || !(hh > 5 && hh < 95) || !(tc > 5 && tc < 46)) return;
-                          auto g = [](float &dst, float v) { if (std::isnan(dst) || fabsf(dst - v) > 0.05f) dst = v; };
-                          g(id(rh_target), hh); g(id(t_cap_v), tc);
-                          g(id(f1_min_v), std::min(100.0f, std::max(12.0f, a1)));
-                          g(id(f2_min_v), std::min(100.0f, std::max(17.0f, a2)));
-                          g(id(heat_cap), std::min(100.0f, std::max(0.0f, hm)));
-                          // optional tuning: " key=value" after the fixed fields
-                          auto opt = [&](const char *key, float &dst, float lo, float hi) {
-                            const char *q = strstr(body.c_str(), key);
-                            if (!q) return;
-                            float v = atof(q + strlen(key));
-                            if (v >= lo && v <= hi) g(dst, v);
-                          };
-                          opt(" kc=", id(p_kc), 0.5f, 40); opt(" ti=", id(p_ti), 60, 3600); opt(" per=", id(p_per), 30, 1800); opt(" sw=", id(p_sw), 5, 60); opt(" hy=", id(p_hy), 0.05f, 2); id(p_tabs) = 30; opt(" tabs=", id(p_tabs), 25, 35);
-                          opt(" lo=", id(p_lo), 0.1f, 0.9f); opt(" hi=", id(p_hi), 0.2f, 1); opt(" step=", id(p_step), 1, 20);
-                          opt(" l2=", id(p_l2), 5, 120); opt(" trial=", id(p_trial), 0, 1); opt(" ctl=", id(p_ctl), 0, 3);
-                          // cloud command: " cu=<heater %> cf1=<fan 1 %> cf2=<fan 2 %>"; absent = local control
-                          { const char *qm = strstr(body.c_str(), " mx=");
-                            if (qm) { id(cmd_mx) = atoi(qm + 4) ? 1 : 0; id(mx_at) = millis(); } }
-                          const char *cq = strstr(body.c_str(), " cu=");
-                          if (cq) {
-                            float cu = atof(cq + 4), c1 = -1, c2 = -1;
-                            const char *q1 = strstr(body.c_str(), " cf1="), *q2 = strstr(body.c_str(), " cf2=");
-                            if (q1) c1 = atof(q1 + 5);
-                            if (q2) c2 = atof(q2 + 5);
-                            const char *qt = strstr(body.c_str(), " ct=");
-                            float ctv = qt ? atof(qt + 4) : -1;
-                            if (!(ctv >= 5 && ctv <= 30)) ctv = -1;
-                            if (cu >= 0 && cu <= 100) { id(cmd_u) = cu; id(cmd_f1) = c1; id(cmd_f2) = c2; id(cmd_t) = ctv; id(cmd_at) = millis(); }
-                          } else { id(cmd_at) = 0; id(cmd_u) = -1; id(cmd_t) = -1; }
-                          id(rh_mode) = true;
-                          if (!id(drying).state) { ESP_LOGI("cloud", "Session running: Drying on (humidity control)"); id(drying).turn_on(); }
-                          return;
-                        }
-                        if (plan == 1 && !id(manual)) id(rh_mode) = false;
-                        float a = NAN, b = NAN, c = NAN, d = NAN;
-                        int n = sscanf(body.c_str(), "plan=%d dry=%d t_min=%f t_max=%f h_min=%f h_max=%f", &plan, &dry, &a, &b, &c, &d);
-                        if (n < 1 || plan == 0 || id(manual)) return;
-                        if (n >= 2 && dry == 0) {
-                          if (id(drying).state) { ESP_LOGI("cloud", "Session ended: Drying off"); id(drying).turn_off(); }
-                          return;
-                        }
-                        if (n < 6 || !(a < b) || !(c < d)) return;
-                        auto set = [](number::Number *num, float v) {
-                          if (fabsf(num->state - v) > 0.05f) num->make_call().set_value(v).perform();
-                        };
-                        set(id(t_min), a); set(id(t_max), b); set(id(h_min), c); set(id(h_max), d);
-                        if (!id(drying).state) { ESP_LOGI("cloud", "Session running: Drying on"); id(drying).turn_on(); }
-                on_error:
-                  then:
-                    - logger.log:
-                        level: WARN
-                        format: "Cloud post failed"
+      - lambda: |-
+          // Build the reading here; the cloud task (biltong_net.h) posts it in the background, so a stalled
+          // connection on weak Wi-Fi never freezes the main loop (heater, fans, sensors).
+          if (strlen("${ingest_token}") == 0) return;
+          std::string body = json::build_json([&](JsonObject root) {
+            // Per-position averages (a role can have more than one sensor). Roles: 1 middle, 2 front, 3 back, 4 outside.
+            sensor::Sensor *ts_[8] = {id(t1), id(t2), id(t3), id(t4), id(t5), id(t6), id(t7), id(t8)};
+            sensor::Sensor *hs_[8] = {id(h1), id(h2), id(h3), id(h4), id(h5), id(h6), id(h7), id(h8)};
+            uint8_t roles[8] = {id(role1), id(role2), id(role3), id(role4), id(role5), id(role6), id(role7), id(role8)};
+            const char *names[5] = {"", "mid", "front", "back", "out"};
+            for (int r = 1; r <= 4; r++) {
+              float st = 0, sh = 0; int nt = 0, nh = 0;
+              for (int i = 0; i < 8; i++) {
+                if (roles[i] != r) continue;
+                if (ts_[i]->has_state() && !std::isnan(ts_[i]->state)) { st += ts_[i]->state; nt++; }
+                if (hs_[i]->has_state() && !std::isnan(hs_[i]->state)) { sh += hs_[i]->state; nh++; }
+              }
+              if (nt) root[std::string("t_") + names[r]] = st / nt;
+              if (nh) root[std::string("h_") + names[r]] = sh / nh;
+            }
+            if (!std::isnan(id(avg_temp).state)) root["t_avg"] = id(avg_temp).state;
+            if (!std::isnan(id(avg_hum).state)) root["h_avg"] = id(avg_hum).state;
+            root["fan1"] = id(fan_ch1).state ? id(fan_ch1).speed : 0;
+            root["fan2"] = id(fan_ch2).state ? id(fan_ch2).speed : 0;
+            if (!std::isnan(id(rpm_ch1).state)) root["rpm1"] = id(rpm_ch1).state;
+            if (!std::isnan(id(rpm_ch2).state)) root["rpm2"] = id(rpm_ch2).state;
+            root["heater"] = (id(relay_bits) & 0x01) ? 1 : 0;
+            bool rh_on = id(rh_mode) && id(drying).state && !id(manual);
+            root["rh_mode"] = rh_on ? 1 : 0;
+            if (rh_on && !std::isnan(id(h_ramp))) root["h_target"] = id(h_ramp);
+            root["duty"] = id(tp_duty);
+            root["relays"] = id(relay_count);
+            if (rh_on) { root["f2_set"] = id(f2_set); root["f1_trial"] = id(f1_trial_on) ? 1 : 0; root["ctrl"] = id(ctrl_code);
+              if (!std::isnan(id(h_ctl))) root["h_ctl"] = id(h_ctl);
+              root["cloud"] = (id(cmd_at) != 0 && millis() - id(cmd_at) < 180000UL && id(cmd_u) >= 0) ? 1 : 0;
+              char pb[120]; snprintf(pb, sizeof pb, "kc=%.1f ti=%.0f per=%.0f sw=%.0f lo=%.2f hi=%.2f step=%.0f l2=%.0f trial=%.0f ctl=%.0f",
+                id(p_kc), id(p_ti), id(p_per), id(p_sw), id(p_lo), id(p_hi), id(p_step), id(p_l2), id(p_trial), id(p_ctl));
+              root["params"] = pb;
+              if (id(cmd_at) != 0 && millis() - id(cmd_at) < 180000UL && id(cmd_t) > 0) root["t_set"] = id(cmd_t); }
+            root["humid"] = id(humid) ? 1 : 0;
+            root["drying"] = id(drying).state ? 1 : 0;
+            root["manual"] = id(manual) ? 1 : 0;
+            root["t_min"] = id(t_min).state;
+            root["t_max"] = id(t_max).state;
+            root["h_min"] = id(h_min).state;
+            root["h_max"] = id(h_max).state;
+            if (!std::isnan(id(wifi_rssi).state)) root["rssi"] = id(wifi_rssi).state;
+            root["uptime_s"] = (uint32_t) (millis() / 1000);
+            root["fw"] = "${fw_version}";
+            root["status"] = id(control_status).state;
+            // weak-Wi-Fi diagnostics: why the box last restarted, memory, cloud link and Wi-Fi counters since boot
+            root["rst"] = biltong_net::reset_reason();
+            root["heap"] = biltong_net::heap_free();
+            root["heap_min"] = biltong_net::heap_min();
+            root["heap_blk"] = biltong_net::heap_block();
+            root["net_ok"] = biltong_net::n_ok.load();
+            root["net_fail"] = biltong_net::n_fail.load();
+            root["post_ms"] = biltong_net::post_ms.load();
+            root["wdrop"] = biltong_net::wifi_drops.load();
+          });
+          biltong_net::submit(std::move(body));
   - id: check_update
     mode: single
     then:

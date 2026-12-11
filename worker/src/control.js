@@ -116,7 +116,12 @@ function cascade(st, r, plan, p, dt) {
   if (['t_front', 't_mid', 't_back'].some((k) => r[k] == null)) hi -= 2;
   const lo = Math.min(hi, r.t_out ?? 10);
   hi = Math.max(hi, lo);
-  if (st.tsp == null) st.tsp = clamp(t ?? lo, lo, hi);    // start from where the box is (bumpless)
+  // start from where the box is (bumpless). Not from a reading without inside sensors (the first one after a stall
+  // can have none): that started the target at 10 °C on 11 Dec and kept the heater off until it climbed back.
+  if (st.tsp == null) {
+    if (t == null) return null;
+    st.tsp = clamp(t, lo, hi);
+  }
   st.trim = st.trim ?? 0;
   st.f2 = clamp(st.f2 ?? plan.fan2_min, plan.fan2_min, 100);
   if (h == null || ah == null) return st.tsp;

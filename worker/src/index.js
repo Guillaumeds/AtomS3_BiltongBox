@@ -102,11 +102,14 @@ async function advanceStatuses(db, t) {
 }
 
 // ---------- readings ----------
+// weak-Wi-Fi diagnostics from the box (migration 0006): stored and exported, left out of the chart averages
+const NET_KEYS = ['rst', 'heap', 'heap_min', 'heap_blk', 'net_ok', 'net_fail', 'post_ms', 'wdrop'];
 const READING_KEYS = ['t_front', 'h_front', 't_mid', 'h_mid', 't_back', 'h_back', 't_out', 'h_out', 't_avg', 'h_avg',
   'fan1', 'fan2', 'rpm1', 'rpm2', 'heater', 'humid', 'drying', 'manual', 't_min', 't_max', 'h_min', 'h_max', 'rssi', 'uptime_s',
-  'rh_mode', 'h_target', 'duty', 'relays', 'f2_set', 'f1_trial', 'ctrl', 'h_ctl', 'cloud', 't_set'];
+  'rh_mode', 'h_target', 'duty', 'relays', 'f2_set', 'f1_trial', 'ctrl', 'h_ctl', 'cloud', 't_set', ...NET_KEYS];
 const RANGES = { t: [-40, 90], h: [0, 100], fan: [0, 100], rpm: [0, 20000], flag: [0, 1], rssi: [-120, 0], uptime_s: [0, 1e10],
-  duty: [0, 100], relays: [0, 1e9], f2_set: [0, 100], ctrl: [0, 9] };
+  duty: [0, 100], relays: [0, 1e9], f2_set: [0, 100], ctrl: [0, 9], rst: [0, 30], heap: [0, 1e8], heap_min: [0, 1e8],
+  heap_blk: [0, 1e8], net_ok: [0, 1e9], net_fail: [0, 1e9], post_ms: [0, 1e7], wdrop: [0, 1e9] };
 const rangeOf = (k) => (RANGES[k] ? RANGES[k] : k.startsWith('t_') ? RANGES.t : k.startsWith('h_') ? RANGES.h : k.startsWith('fan') ? RANGES.fan
   : k.startsWith('rpm') ? RANGES.rpm : RANGES[k] || RANGES.flag);
 
@@ -125,7 +128,7 @@ const BOX_VOLUME_M3 = 0.72 * 0.66 * 0.34; // inside of the cabinet (approx.)
 async function readings(db, from, to, maxPoints = 1500) {
   const span = Math.max(60, to - from);
   const bucket = Math.max(60, Math.ceil(span / maxPoints / 60) * 60);
-  const cols = READING_KEYS.filter((k) => !['rssi', 'uptime_s'].includes(k));
+  const cols = READING_KEYS.filter((k) => !['rssi', 'uptime_s', ...NET_KEYS].includes(k));
   const sel = cols.map((k) => `AVG(${k}) AS ${k}`).join(', ');
   const { results } = await db.prepare(
     `SELECT (ts / ?3) * ?3 AS ts, ${sel}, MAX(session_id) AS session_id FROM readings
