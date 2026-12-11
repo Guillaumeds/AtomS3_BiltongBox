@@ -44,7 +44,7 @@ export function planAt(session, ts) {
       drying: true, mode: 'rh', phase, session_id: session.id, progress,
       h_target: p.h, h_min: Math.max(0, p.h - band), h_max: Math.min(100, p.h + band),
       t_cap: session.t_cap ?? 30, heat_max: session.heat_max ?? 90,
-      fan1_min: session.fan1_min ?? 20, fan2_min: session.fan2_min ?? 20,
+      fan1_min: session.fan1_min ?? 20, fan2_min: session.fan2_min ?? 30,
       params: { ...Object.fromEntries(Object.entries(PARAMS).map(([k, v]) => [k, v[2]])), ...parseParams(session.params) },
     };
   }

@@ -274,7 +274,7 @@ $('#range').addEventListener('click', (e) => { const b = e.target.closest('butto
 
 // ---------- sessions ----------
 const PRESETS = {
-  first: { days: 6, day_from: '07:00', night_from: '19:00', day_h: 60, night_h: 50, t_cap: 30, heat_max: 90, fan1_min: 20, fan2_min: 20, h_band: 3 },
+  first: { days: 6, day_from: '07:00', night_from: '19:00', day_h: 60, night_h: 50, t_cap: 30, heat_max: 90, fan1_min: 20, fan2_min: 30, h_band: 3 },
 };
 const form = $('#new-form');
 $('#new-btn').onclick = () => {
@@ -421,7 +421,7 @@ async function showSession(id) {
               <label>Max °C<input name="t_cap" type="number" step="0.5" min="5" max="45" value="${s.t_cap}"></label>
               <label>Heater max %<input name="heat_max" type="number" step="1" min="10" max="100" value="${s.heat_max}"></label>
               <label>Fan 1 min %<input name="fan1_min" type="number" step="1" min="12" max="100" value="${s.fan1_min}"></label>
-              <label>Fan 2 min %<input name="fan2_min" type="number" step="1" min="17" max="100" value="${s.fan2_min}"></label>
+              <label>Fan 2 min %<input name="fan2_min" type="number" step="1" min="25" max="100" value="${s.fan2_min}"></label>
             </div>
             <div class="row" style="margin-top:12px"><button class="btn ghost">Apply to the box</button><span class="err" id="c-err"></span></div>
             <p class="muted small" style="margin-top:8px">The box picks changes up within a minute.${s.params ? ` Tuning: <span class="num">${esc(s.params)}</span>` : ''}</p>

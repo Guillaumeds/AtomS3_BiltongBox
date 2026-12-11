@@ -341,7 +341,19 @@ globals:
   - id: f2_min_v
     type: float
     restore_value: true
-    initial_value: "20"
+    initial_value: "30"
+  - id: fan_kick_req        # true: both fans to 100 % for 6 s at the next control step (start-up kick)
+    type: bool
+    restore_value: false
+    initial_value: "true"   # boot: kick, so every fan in both chains starts from standstill
+  - id: fan_kick_until      # millis() when the running kick ends
+    type: uint32_t
+    restore_value: false
+    initial_value: "0"
+  - id: fan_stalls          # stall kicks since boot (a tach under 100 rpm while its fan is driven)
+    type: uint32_t
+    restore_value: false
+    initial_value: "0"
   - id: h_ramp              # RH target in force: follows rh_target at <= 5 %/h (kept through restarts)
     type: float
     restore_value: true
@@ -611,7 +623,7 @@ fan:
     internal: true
     output: pwm_ch2
     speed_count: 100
-    restore_mode: ALWAYS_OFF
+    restore_mode: ALWAYS_ON   # owner's rule: both fans always turn (fan 1 alone pulls air back in through fan 2)
 
 sensor:
   # Tach: open collector, pulled up to 3.3 V inside the ESP32. pulse_counter reports pulses/min;
@@ -1204,7 +1216,7 @@ interval:
             auto g = [](float &dst, float v) { if (std::isnan(dst) || fabsf(dst - v) > 0.05f) dst = v; };
             g(id(rh_target), hh); g(id(t_cap_v), tc);
             g(id(f1_min_v), std::min(100.0f, std::max(12.0f, a1)));
-            g(id(f2_min_v), std::min(100.0f, std::max(17.0f, a2)));
+            g(id(f2_min_v), std::min(100.0f, std::max(25.0f, a2)));   // RS120: Zero RPM below 20 %
             g(id(heat_cap), std::min(100.0f, std::max(0.0f, hm)));
             // optional tuning: " key=value" after the fixed fields
             auto opt = [&](const char *key, float &dst, float lo, float hi) {
@@ -1425,6 +1437,39 @@ script:
 
           bool on = id(drying).state;
 
+          // ===== Fan guard (owner's rule: both fans always turn) =====
+          // The RS120s have a Zero RPM mode and little start-up torque at low duty: a fan that is standing still
+          // can stay still at 30 %, and in a daisy chain only the first fan has a tach, so the others can't be
+          // seen. Both fans go to 100 % for 6 s: at boot, when a fan is switched on, every 30 min (restarts any
+          // unseen fan in the chains), and when a tach reads under 100 rpm for 10 s while its fan is driven
+          // (at most every 2 min).
+          uint32_t fnow = millis();
+          {
+            static uint32_t kick_at = 0, f1_low = 0, f2_low = 0;
+            bool kicking = (int32_t) (id(fan_kick_until) - fnow) > 0;
+            bool settled = kick_at == 0 || fnow - kick_at >= 20000UL;   // the tach reading lags up to 5 s
+            auto stalled = [&](fan::Fan *f, sensor::Sensor *r, uint32_t &low) {
+              bool driven = f->state && f->speed >= 15;
+              bool slow = driven && (!r->has_state() || std::isnan(r->state) || r->state < 100.0f);
+              if (!slow || kicking || !settled) { low = 0; return false; }
+              if (low == 0) low = fnow;
+              return fnow - low >= 10000UL;
+            };
+            bool s1 = stalled(id(fan_ch1), id(rpm_ch1), f1_low), s2 = stalled(id(fan_ch2), id(rpm_ch2), f2_low);
+            bool due = id(fan_kick_req) || (kick_at != 0 && fnow - kick_at >= 1800000UL);
+            if ((s1 || s2) && (kick_at == 0 || fnow - kick_at >= 120000UL)) {
+              id(fan_stalls)++;
+              ESP_LOGW("fans", "Fan %s not turning (%.0f / %.0f rpm): both fans to 100 %% for 6 s",
+                       s1 && s2 ? "1 and 2" : s1 ? "1" : "2", id(rpm_ch1).state, id(rpm_ch2).state);
+              due = true;
+            }
+            if (due && !kicking) {
+              id(fan_kick_req) = false; kick_at = fnow; id(fan_kick_until) = fnow + 6000UL;
+              f1_low = 0; f2_low = 0;
+            }
+          }
+          bool fan_kick = (int32_t) (id(fan_kick_until) - fnow) > 0;
+
           // ===== Humidity controller (docs/control-plan.md §2) =====
           // Loop 1 (every 5 s): PI on inside RH -> heater duty, time-proportioned over 6 min on relay 1.
           // Loop 2 (every 15 min): fan 2 follows the heater's headroom: room to spare -> more air
@@ -1436,7 +1481,7 @@ script:
             static uint32_t last_ms = 0;   // real time step (the script also runs when a setting changes)
             float dt = last_ms ? std::min(10.0f, (nowms - last_ms) / 1000.0f) : 5.0f;
             last_ms = nowms;
-            float hmaxd = id(heat_cap), f1min = std::max(12.0f, id(f1_min_v)), f2min = std::max(17.0f, id(f2_min_v));
+            float hmaxd = id(heat_cap), f1min = std::max(12.0f, id(f1_min_v)), f2min = std::max(25.0f, id(f2_min_v));
             if (!id(rh_active)) {
               id(rh_active) = true; id(rh_start) = nowms; id(tp_start) = 0;
               if (std::isnan(id(pi_i)) || id(pi_i) < 0 || id(pi_i) > 100) id(pi_i) = 0;   // restored value: resume
@@ -1523,6 +1568,8 @@ script:
             if (cloud) id(f1_trial_on) = false;
             int sp1 = id(f1_trial_on) ? 100 : (int) lroundf(f1min), sp2 = (int) lroundf(id(f2_set));
             if (cloud && id(cmd_f1) >= 0) sp1 = (int) lroundf(std::min(100.0f, std::max(f1min, id(cmd_f1))));
+            if (fan_kick) { sp1 = 100; sp2 = 100; }
+            if (!id(fan_ch1).state || !id(fan_ch2).state) id(fan_kick_req) = true;   // switched on from standstill
             // apply
             bool heat = id(relay_bits) & 0x01;
             if (want_h && !heat) id(relay1).turn_on();
@@ -1586,9 +1633,15 @@ script:
           else if (h < hmin) hum = false;
           id(humid) = hum;
           int sp1 = (int) (hum ? id(fan1_humid).state : id(fan1_speed).state);
-          bool want2 = hum || id(fan2_dry_on);
+          // Owner's rule: both fans always turn (fan 1 alone pulls air back in through fan 2), never below the
+          // minimums. Only the owner's manual control on the basic page can stop fan 2.
+          bool want2 = true;
           int sp2 = (int) (hum ? id(fan2_speed).state : id(fan2_dry).state);
+          sp1 = std::max(sp1, (int) lroundf(std::max(12.0f, id(f1_min_v))));
+          sp2 = std::max(sp2, (int) lroundf(std::max(25.0f, id(f2_min_v))));
           if (man) { want2 = id(manual_fan2); sp2 = (int) id(fan2_speed).state; }
+          if (fan_kick) { sp1 = 100; if (want2) sp2 = 100; }
+          if (!id(fan_ch1).state || (want2 && !id(fan_ch2).state)) id(fan_kick_req) = true;   // switched on from standstill
           if (!id(fan_ch1).state || id(fan_ch1).speed != sp1) {
             auto c = id(fan_ch1).turn_on(); c.set_speed(sp1); c.perform();
           }
@@ -1664,6 +1717,7 @@ script:
             root["status"] = id(control_status).state;
             // weak-Wi-Fi diagnostics: why the box last restarted, memory, cloud link and Wi-Fi counters since boot
             root["rst"] = biltong_net::reset_reason();
+            root["fstall"] = id(fan_stalls);   // fan stall kicks since boot (fan guard in control_step)
             root["heap"] = biltong_net::heap_free();
             root["heap_min"] = biltong_net::heap_min();
             root["heap_blk"] = biltong_net::heap_block();

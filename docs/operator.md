@@ -13,9 +13,13 @@ experiment with: airflow, fan split, heater period and duty, loop tuning, firmwa
 
 **Hard limits (never break):**
 1. **Air always flows through the box: both fans always run, at or above their minimums** (session `fan1_min` 20 %,
-   since fan 1 stalls at 12 %; `fan2_min` 17 %). Fan 2's one-way flap doesn't work: if fan 1 ran with fan 2
-   stopped, it would pull air back in through fan 2's outlet instead of out of the box. Never lower the minimums
-   below the speeds where the fans reliably turn; check `rpm1`/`rpm2` after any fan change.
+   since fan 1 stalls at 12 %; `fan2_min` 30 %, raised from 17 % on 11 Dec after a fan 2 fan was seen standing still:
+   the RS120s stop below 20 % (Zero RPM mode) and the firmware floor is 25 %). Fan 2's one-way flap doesn't work:
+   if fan 1 ran with fan 2 stopped, it would pull air back in through fan 2's outlet instead of out of the box.
+   Never lower the minimums below the speeds where the fans reliably turn; check `rpm1`/`rpm2` after any fan change.
+   `rpm2` is one fan of the fan 2 chain only: the others can't be seen. The firmware's fan guard runs both fans at
+   100 % for 6 s at boot, when a fan is switched on, every 30 min, and when a tach reads under 100 rpm for 10 s
+   (`fstall` counts those since boot; above 0 means a fan stopped: tell the owner).
 2. **Temperature never above 25 °C** (`t_cap` 25, hard cut in the firmware on the hottest inside sensor, not the average). Do not raise it; 30 °C is the
    absolute limit, and the owner wants 25.
 
@@ -146,7 +150,7 @@ Rules:
   gives off less water over the run, so compare like with like (similar ambient, day vs night) and re-test what
   worked early on later.
 - Never: switch drying off, end the session, raise `t_cap` above 25 °C, drop fan minimums below fan 1 20 % /
-  fan 2 17 %, or change the RH targets. Those are the owner's.
+  fan 2 30 %, or change the RH targets. Those are the owner's.
 - Raising the fan minimums, `heat_max`, and every `params` value are Claude's to change.
 - **Owner, 5 Dec: Claude has full autonomy** over firmware, algorithms and settings within the two hard limits.
   Out of the RH band for up to 2 h is acceptable (no mould risk in that time), so experiment freely.
