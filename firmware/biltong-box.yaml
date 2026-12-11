@@ -77,7 +77,7 @@ esphome:
     - priority: -100
       then:
         - lambda: biltong::start_web();
-        - lambda: 'if (strlen("${ingest_token}") > 0) biltong_net::start("${cloud_base}/api/ingest", "Bearer ${ingest_token}");'
+        - lambda: 'if (strlen("${ingest_token}") > 0) biltong_net::start("${cloud_base}/api/ingest", "Bearer ${ingest_token}", "${fw_version}");'
         - delay: 3s
         - script.execute: sensor_retry   # sensors usually fail their first check: the mux wasn't ready yet
         - delay: 5s
@@ -1176,7 +1176,7 @@ interval:
   - interval: 1s
     then:
       - lambda: |-
-          biltong_net::wifi_ok = wifi::global_wifi_component->is_connected();
+          biltong_net::tick(wifi::global_wifi_component->is_connected());
           int status = 0;
           std::string body;
           if (!biltong_net::take_reply(status, body)) return;
@@ -1605,9 +1605,12 @@ script:
     then:
       - lambda: |-
           // Build the reading here; the cloud task (biltong_net.h) posts it in the background, so a stalled
-          // connection on weak Wi-Fi never freezes the main loop (heater, fans, sensors).
+          // connection on weak Wi-Fi never freezes the main loop (heater, fans, sensors). A reading that doesn't
+          // get through goes to the task's backlog (a compact record made from the same JSON) and is sent later.
           if (strlen("${ingest_token}") == 0) return;
-          std::string body = json::build_json([&](JsonObject root) {
+          json::JsonBuilder jb;
+          JsonObject root = jb.root();
+          {
             // Per-position averages (a role can have more than one sensor). Roles: 1 middle, 2 front, 3 back, 4 outside.
             sensor::Sensor *ts_[8] = {id(t1), id(t2), id(t3), id(t4), id(t5), id(t6), id(t7), id(t8)};
             sensor::Sensor *hs_[8] = {id(h1), id(h2), id(h3), id(h4), id(h5), id(h6), id(h7), id(h8)};
@@ -1662,8 +1665,12 @@ script:
             root["net_fail"] = biltong_net::n_fail.load();
             root["post_ms"] = biltong_net::post_ms.load();
             root["wdrop"] = biltong_net::wifi_drops.load();
-          });
-          biltong_net::submit(std::move(body));
+            root["qn"] = biltong_net::pending();          // readings waiting in the backlog
+            root["qlost"] = biltong_net::n_lost.load();   // backlog readings dropped because the ring was full
+          }
+          biltong_net::Rec rec = biltong_net::make_rec(root);
+          std::string body = jb.serialize();
+          biltong_net::submit(std::move(body), rec);
   - id: check_update
     mode: single
     then:

@@ -2,6 +2,7 @@
 // Static files (site, install page, firmware) are served from ../public by Workers Assets.
 
 import { controlStep } from './control.js';
+import { parseBacklog, liveAge } from './backlog.js';
 import {
   planAt, planLine, cleanParams, sessionEnd, absHum, dewPoint, vpd, airflow, waterRate, waterRemoved, spread, inBand,
 } from './model.js';
@@ -103,13 +104,14 @@ async function advanceStatuses(db, t) {
 
 // ---------- readings ----------
 // weak-Wi-Fi diagnostics from the box (migration 0006): stored and exported, left out of the chart averages
-const NET_KEYS = ['rst', 'heap', 'heap_min', 'heap_blk', 'net_ok', 'net_fail', 'post_ms', 'wdrop'];
+const NET_KEYS = ['rst', 'heap', 'heap_min', 'heap_blk', 'net_ok', 'net_fail', 'post_ms', 'wdrop', 'qn', 'qlost'];
 const READING_KEYS = ['t_front', 'h_front', 't_mid', 'h_mid', 't_back', 'h_back', 't_out', 'h_out', 't_avg', 'h_avg',
   'fan1', 'fan2', 'rpm1', 'rpm2', 'heater', 'humid', 'drying', 'manual', 't_min', 't_max', 'h_min', 'h_max', 'rssi', 'uptime_s',
   'rh_mode', 'h_target', 'duty', 'relays', 'f2_set', 'f1_trial', 'ctrl', 'h_ctl', 'cloud', 't_set', ...NET_KEYS];
 const RANGES = { t: [-40, 90], h: [0, 100], fan: [0, 100], rpm: [0, 20000], flag: [0, 1], rssi: [-120, 0], uptime_s: [0, 1e10],
   duty: [0, 100], relays: [0, 1e9], f2_set: [0, 100], ctrl: [0, 9], rst: [0, 30], heap: [0, 1e8], heap_min: [0, 1e8],
-  heap_blk: [0, 1e8], net_ok: [0, 1e9], net_fail: [0, 1e9], post_ms: [0, 1e7], wdrop: [0, 1e9] };
+  heap_blk: [0, 1e8], net_ok: [0, 1e9], net_fail: [0, 1e9], post_ms: [0, 1e7], wdrop: [0, 1e9], qn: [0, 1e5],
+  qlost: [0, 1e9] };
 const rangeOf = (k) => (RANGES[k] ? RANGES[k] : k.startsWith('t_') ? RANGES.t : k.startsWith('h_') ? RANGES.h : k.startsWith('fan') ? RANGES.fan
   : k.startsWith('rpm') ? RANGES.rpm : RANGES[k] || RANGES.flag);
 
@@ -168,17 +170,32 @@ async function ingest(req, env) {
   await advanceStatuses(env.DB, t);
   const s = await currentSession(env.DB, t);
   const plan = planAt(s, t);
-  const row = { ts: t, session_id: plan?.drying ? s.id : null, fw: str(b.fw, 40) };
-  for (const k of READING_KEYS) {
-    const v = typeof b[k] === 'boolean' ? Number(b[k]) : b[k];
-    const [lo, hi] = rangeOf(k);
-    row[k] = num(v, lo, hi);
+  const clean = (v, k) => { const [lo, hi] = rangeOf(k); return num(typeof v === 'boolean' ? Number(v) : v, lo, hi); };
+  const stmts = [];
+  const isLive = b.bk !== 1;   // bk=1: a post that only carries backlog (no live reading, no controller step)
+  const row = { ts: t - liveAge(b), session_id: plan?.drying ? s.id : null, fw: str(b.fw, 40) };
+  if (isLive) {
+    // the live reading is dated when it was taken (age: how long it waited on the box)
+    for (const k of READING_KEYS) row[k] = clean(b[k], k);
+    const keys = Object.keys(row);
+    stmts.push(
+      env.DB.prepare(`INSERT OR REPLACE INTO readings (${keys.join(',')}) VALUES (${keys.map(() => '?').join(',')})`).bind(...keys.map((k) => row[k])),
+      env.DB.prepare('INSERT OR REPLACE INTO live (id, ts, body) VALUES (1, ?, ?)').bind(t, JSON.stringify(b).slice(0, 20000)),
+    );
   }
-  const keys = Object.keys(row);
-  const stmts = [
-    env.DB.prepare(`INSERT OR REPLACE INTO readings (${keys.join(',')}) VALUES (${keys.map(() => '?').join(',')})`).bind(...keys.map((k) => row[k])),
-    env.DB.prepare('INSERT OR REPLACE INTO live (id, ts, body) VALUES (1, ?, ?)').bind(t, JSON.stringify(b).slice(0, 20000)),
-  ];
+  // Backlog: readings the box couldn't send at the time, dated by their age. Stored only where no reading is within
+  // 20 s (a retry whose first try got through, or the live one above), so a resend never doubles a minute.
+  for (const q of parseBacklog(b, t)) {
+    const r = { ts: q.ts, session_id: s && planAt(s, q.ts)?.drying ? s.id : null, fw: str(b.fw, 40) };
+    for (const k of READING_KEYS) if (k in q.v) r[k] = clean(q.v[k], k);
+    const keys = Object.keys(r);
+    stmts.push(env.DB.prepare(`INSERT INTO readings (${keys.join(',')}) SELECT ${keys.map(() => '?').join(',')}
+       WHERE NOT EXISTS (SELECT 1 FROM readings WHERE ts BETWEEN ? AND ?)`).bind(...keys.map((k) => r[k]), q.ts - 20, q.ts + 20));
+  }
+  if (!isLive) {
+    if (stmts.length) await env.DB.batch(stmts);
+    return text('ok');
+  }
   // Cloud controller (session params algo >= 1): its command rides on the plan line. Any error: the box stays local.
   if (plan?.mode === 'rh' && plan.drying && plan.params?.algo >= 1 && !b.manual) {
     try {
